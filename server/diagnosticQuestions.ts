@@ -39,7 +39,13 @@ export async function loadVerifiedDiagnosticQuestions(
   gradeLevel: GradeLevel,
   stream: StudyStream,
 ): Promise<QuestionItem[]> {
-  const snapshot = await getDiagnosticFirestore().collection('questions').limit(1000).get();
+  // Filter by grade in Firestore first so unrelated questions cannot consume the
+  // result window. The remaining publication/stream checks stay server-side.
+  const snapshot = await getDiagnosticFirestore()
+    .collection('questions')
+    .where('gradeLevel', '==', gradeLevel)
+    .limit(5000)
+    .get();
   const eligibleSubjects = new Set(
     CURRICULUM_SUBJECT_CATALOG
       .filter((subject) => {
@@ -52,7 +58,7 @@ export async function loadVerifiedDiagnosticQuestions(
   );
 
   return snapshot.docs
-    .map((doc) => ({ id: doc.id, ...doc.data() }) as QuestionItem)
+    .map((doc) => ({ ...doc.data(), id: doc.id }) as QuestionItem)
     .filter((question) =>
       question.gradeLevel === gradeLevel &&
       eligibleSubjects.has(question.subjectId) &&
