@@ -3,7 +3,6 @@ import express, { type Request, type Response } from 'express';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import fs from 'node:fs';
-import { GoogleGenAI } from '@google/genai';
 import { z } from 'zod';
 import {
   verifyFirebaseToken,
@@ -28,12 +27,6 @@ import type {
 
 const PORT = Number(process.env.PORT || 3000);
 const isProduction = process.env.NODE_ENV === 'production';
-
-// Shared server-side Gemini client (never exposed to browser)
-const ai = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
-  httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-});
 
 const app = express();
 app.disable('x-powered-by');
@@ -513,7 +506,7 @@ app.post('/api/exams/session/:sessionId/submit', verifyFirebaseToken, (req: Auth
   res.json({ result: session.result, alreadySubmitted: false });
 });
 
-// AI Educational Assistant (Gemini Interactions API — strictly server-side)
+// AI Educational Assistant powered by Groq (server-side only; API key never reaches the browser)
 const tutorSchema = z.object({
   prompt: z.string().min(1).max(2000),
   language: z.enum(['om', 'am', 'en']).default('en'),
@@ -536,6 +529,69 @@ const LANG_DIRECTIVES: Record<Language, string> = {
   en: 'Respond clearly in concise, international academic English.',
 };
 
+type GroqMessage = { role: 'system' | 'user' | 'assistant'; content: string };
+
+async function requestGroq(messages: GroqMessage[], maxCompletionTokens = 1200): Promise<string> {
+  const apiKey = process.env.GROQ_API_KEY;
+  if (!apiKey) {
+    throw new Error('GROQ_NOT_CONFIGURED');
+  }
+
+  const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      model: process.env.GROQ_MODEL || 'llama-3.3-70b-versatile',
+      messages,
+      temperature: 0.35,
+      max_completion_tokens: maxCompletionTokens,
+      stream: false,
+    }),
+    signal: AbortSignal.timeout(45_000),
+  });
+
+  const payload = (await response.json().catch(() => null)) as
+    | { choices?: Array<{ message?: { content?: string | null } }>; error?: { message?: string } }
+    | null;
+
+  if (!response.ok) {
+    // Log only the provider status, never the request headers or secret key.
+    console.error(`Groq API request failed with status ${response.status}`);
+    if (response.status === 401 || response.status === 403) throw new Error('GROQ_AUTH_FAILED');
+    if (response.status === 429) throw new Error('GROQ_RATE_LIMITED');
+    throw new Error('GROQ_REQUEST_FAILED');
+  }
+
+  const answer = payload?.choices?.[0]?.message?.content?.trim();
+  if (!answer) throw new Error('GROQ_EMPTY_RESPONSE');
+  return answer;
+}
+
+function aiErrorResponse(error: unknown, res: Response, feature: 'tutor' | 'summary') {
+  const code = error instanceof Error ? error.message : '';
+  if (code === 'GROQ_NOT_CONFIGURED') {
+    res.status(503).json({ error: 'AI is not configured yet. Add GROQ_API_KEY to the Render preview environment.' });
+    return;
+  }
+  if (code === 'GROQ_AUTH_FAILED') {
+    res.status(503).json({ error: 'The Groq API key was rejected. Check the GROQ_API_KEY value in Render.' });
+    return;
+  }
+  if (code === 'GROQ_RATE_LIMITED') {
+    res.status(429).json({ error: 'The AI service is temporarily at its usage limit. Please try again later.' });
+    return;
+  }
+  console.error(`Groq ${feature} request failed:`, code || 'unknown error');
+  res.status(502).json({
+    error: feature === 'tutor'
+      ? 'The AI tutor could not respond right now. Please try again in a moment.'
+      : 'The AI summary could not be generated right now. Please try again.',
+  });
+}
+
 app.post('/api/ai/tutor', verifyFirebaseToken, async (req: AuthenticatedRequest, res: Response) => {
   const uid = req.auth!.uid;
   if (!checkRateLimit(`tutor:${uid}`, 20, 60_000)) {
@@ -549,52 +605,35 @@ app.post('/api/ai/tutor', verifyFirebaseToken, async (req: AuthenticatedRequest,
     return;
   }
 
-  if (!process.env.GEMINI_API_KEY) {
-    res.status(503).json({
-      error: 'The AI tutor service is not configured yet. Please check Settings > Secrets.',
-    });
-    return;
-  }
-
   const { prompt, language, subject, questionContext, history } = parsed.data;
   const systemInstruction = [
-    'You are the EduPrep Ethiopia Grade 12 Academic Tutor preparing students for university entrance examinations.',
+    'You are EduPrep Ethiopia, a patient Grade 12 academic tutor helping Ethiopian students prepare for university entrance examinations.',
     LANG_DIRECTIVES[language],
-    'Provide structured, step-by-step explanations for Mathematics, Physics, Chemistry, Biology, English, Aptitude, History, Geography, and Economics.',
-    'Honesty rule: Never fabricate official Ethiopian Ministry of Education exam questions, pass marks, exam dates, or citations. If uncertain about an official policy fact, say so clearly.',
-    'Keep answers practical, concise, well-formatted with clear steps, and end with one brief practice check question or study tip.',
+    'Teach Mathematics, Physics, Chemistry, Biology, English, Scholastic Aptitude, History, Geography, and Economics.',
+    'Explain concepts step by step, define difficult terms, show formulas and worked examples where useful, and adapt explanations to a Grade 12 learner.',
+    'For Afaan Oromoo and Amharic, explain naturally in the selected language while keeping standard technical terms, symbols, and formulas clear.',
+    'Never invent official Ethiopian Ministry of Education exam questions, pass marks, exam dates, or citations. Clearly say when a fact is uncertain.',
+    'Use readable headings and short bullet points. End with one short practice question or a useful next step.',
   ].join(' ');
 
-  const conversationLines: string[] = [];
-  if (history && history.length > 0) {
-    for (const msg of history.slice(-6)) {
-      conversationLines.push(`${msg.role === 'user' ? 'Student' : 'Tutor'}: ${msg.text}`);
-    }
+  const messages: GroqMessage[] = [{ role: 'system', content: systemInstruction }];
+  for (const item of (history || []).slice(-6)) {
+    // The UI includes the current prompt in history; append it only once below.
+    if (item.role === 'user' && item.text.trim() === prompt.trim()) continue;
+    messages.push({ role: item.role, content: item.text });
   }
-  const fullInput = [
+  const contextParts = [
     `Subject: ${subject}`,
-    questionContext ? `Practice Question Context: ${questionContext}` : '',
-    conversationLines.length > 0 ? `Recent Conversation:\n${conversationLines.join('\n')}` : '',
-    `Student Question: ${prompt}`,
-  ]
-    .filter(Boolean)
-    .join('\n\n');
+    questionContext ? `Question context: ${questionContext}` : '',
+    `Student question: ${prompt}`,
+  ].filter(Boolean);
+  messages.push({ role: 'user', content: contextParts.join('\n\n') });
 
   try {
-    const interaction = await ai.interactions.create({
-      model: 'gemini-helium',
-      input: fullInput,
-      system_instruction: systemInstruction,
-      generation_config: { thinking_level: 'low' },
-      store: false,
-    });
-    const text = interaction.output_text?.trim() || 'I could not generate an explanation right now. Please rephrase your question.';
-    res.json({ reply: text, language });
+    const reply = await requestGroq(messages, 1400);
+    res.json({ reply, language, provider: 'groq' });
   } catch (error) {
-    console.error('Gemini tutor error:', error);
-    res.status(502).json({
-      error: 'Unable to reach the AI tutor right now. Please verify your API key in Settings > Secrets and try again.',
-    });
+    aiErrorResponse(error, res, 'tutor');
   }
 });
 
@@ -615,26 +654,22 @@ app.post('/api/ai/summary', verifyFirebaseToken, async (req: AuthenticatedReques
     res.status(400).json({ error: 'Invalid summary request.' });
     return;
   }
-  if (!process.env.GEMINI_API_KEY) {
-    res.status(503).json({
-      error: 'The AI summary service is not configured yet. Please check Settings > Secrets.',
-    });
-    return;
-  }
 
   const { subject, topic, language } = parsed.data;
   try {
-    const interaction = await ai.interactions.create({
-      model: 'gemini-helium',
-      input: `Create a concise Grade 12 revision summary for Subject: ${subject}, Topic: ${topic}. Include: 1) Core concepts (3-5 bullets), 2) Key formulas or definitions, 3) Two common exam mistakes to avoid, and 4) One self-check question with solution.`,
-      system_instruction: `You are an EduPrep Ethiopia academic educator. ${LANG_DIRECTIVES[language]} Do not fabricate official government exam claims.`,
-      generation_config: { thinking_level: 'low' },
-      store: false,
-    });
-    res.json({ summary: interaction.output_text?.trim() || '' });
+    const summary = await requestGroq([
+      {
+        role: 'system',
+        content: `You are an expert EduPrep Ethiopia Grade 12 educator. ${LANG_DIRECTIVES[language]} Be accurate and student-friendly. Do not invent official exam claims.`,
+      },
+      {
+        role: 'user',
+        content: `Create a useful revision note for Grade 12 Subject: ${subject}; Topic: ${topic}. Include: (1) a short definition and core concepts, (2) key formulas or definitions with symbol meanings, (3) one worked example where appropriate, (4) common exam mistakes, and (5) three quick self-check questions with answers. Use clear headings and concise bullets.`,
+      },
+    ], 1600);
+    res.json({ summary, provider: 'groq' });
   } catch (error) {
-    console.error('Gemini summary error:', error);
-    res.status(502).json({ error: 'Failed to generate revision summary. Please try again.' });
+    aiErrorResponse(error, res, 'summary');
   }
 });
 
