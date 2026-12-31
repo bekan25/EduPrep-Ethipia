@@ -514,3 +514,115 @@ html.data-saver .glass-panel-hover:hover {
     animation: fadeUpIn 260ms var(--ease-standard) both;
   }
 }
+
+
+/* Premium dashboard refinement — crisp surfaces, restrained glow, mobile-first */
+.eduprep-canvas {
+  background-image:
+    radial-gradient(ellipse at 82% 0%, rgba(37, 99, 235, 0.055), transparent 34rem),
+    radial-gradient(ellipse at 0% 42%, rgba(14, 165, 233, 0.035), transparent 28rem);
+}
+
+.dark .eduprep-canvas {
+  background-image:
+    radial-gradient(ellipse at 78% -8%, rgba(37, 99, 235, 0.19), transparent 34rem),
+    radial-gradient(ellipse at 0% 38%, rgba(6, 182, 212, 0.075), transparent 28rem);
+}
+
+.eduprep-welcome {
+  border-radius: 1.65rem;
+  border-color: rgba(125, 190, 255, 0.28);
+  box-shadow: 0 22px 55px -28px rgba(12, 55, 135, 0.58);
+}
+
+.eduprep-welcome::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(110deg, rgba(4, 16, 48, 0.18), transparent 72%);
+}
+
+.glass-panel,
+.eduprep-card {
+  border-radius: 1.25rem;
+  transition:
+    border-color 180ms ease,
+    box-shadow 180ms ease,
+    transform 180ms ease;
+}
+
+.dark .glass-panel,
+.dark .glass-panel-hover,
+.dark .eduprep-card {
+  background: linear-gradient(150deg, rgba(24, 44, 94, 0.96), rgba(13, 29, 69, 0.98));
+  border-color: rgba(135, 170, 255, 0.19);
+}
+
+.dark .glass-panel-hover:hover,
+.dark .eduprep-card:hover {
+  border-color: rgba(87, 211, 255, 0.42);
+  box-shadow: 0 18px 42px rgba(0, 9, 42, 0.34);
+}
+
+.dark .btn-neu-primary {
+  background-image: linear-gradient(115deg, #168df5 0%, #385cf5 58%, #7546ed 100%);
+  color: #fff;
+  box-shadow: 0 8px 22px -12px rgba(64, 123, 255, 0.85);
+}
+
+.dark .btn-neu-primary:hover:not(:disabled) {
+  background-image: linear-gradient(115deg, #279bff 0%, #4b6cff 58%, #8658f4 100%);
+}
+
+.dark .neu-icon-socket {
+  background: linear-gradient(145deg, rgba(43, 74, 145, 0.55), rgba(21, 43, 93, 0.7));
+  border-color: rgba(130, 171, 255, 0.2);
+}
+
+.dark .glass-nav {
+  background: rgba(9, 22, 56, 0.96);
+  border-color: rgba(135, 170, 255, 0.16);
+}
+
+.dark aside {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(130, 170, 255, 0.28) transparent;
+}
+
+.dark aside nav button {
+  min-height: 46px;
+  border-radius: 0.85rem;
+  letter-spacing: -0.01em;
+}
+
+.dark aside nav button[aria-current="page"] {
+  box-shadow: 0 8px 22px -13px rgba(45, 125, 255, 0.95);
+}
+
+.dark aside nav button:not([aria-current="page"]):hover {
+  background-color: rgba(105, 145, 230, 0.11);
+}
+
+@media (max-width: 640px) {
+  .eduprep-welcome {
+    min-height: 218px;
+    border-radius: 1.25rem;
+    padding: 1.15rem;
+  }
+
+  .glass-panel,
+  .eduprep-card {
+    border-radius: 1.05rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glass-panel,
+  .eduprep-card,
+  .eduprep-welcome {
+    transition: none;
+    animation: none;
+  }
+}
