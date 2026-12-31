@@ -25,6 +25,8 @@ import {
   ADMIN_BOOTSTRAP_EMAIL,
   type AuditLogEntry,
   type ClassAssignment,
+  type ClassEnrollment,
+  type AssignmentSubmission,
   type BookmarkItem,
   type ExamAttemptRecord,
   type ExamResultPayload,
@@ -1061,10 +1063,16 @@ export async function createTeacherClass(
   const now = Date.now();
   const id = sanitizeId(`class-${actor.uid.slice(0, 12)}-${now}`);
   const record: TeacherClass = { id, teacherId: actor.uid, ...payload, createdAtMs: now, updatedAtMs: now };
+  const codeBuffer = new Uint32Array(1);
+  crypto.getRandomValues(codeBuffer);
+  const joinCode = String(10000000 + (codeBuffer[0] % 90000000));
   try {
-    await setDoc(doc(db, 'classes', id), record);
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'classes', id), { ...record, joinCode });
+    batch.set(doc(db, 'classInvites', joinCode), { classId: id, teacherId: actor.uid, active: true, createdAtMs: now });
+    await batch.commit();
     await recordAuditLog(actor.uid, actor.role, 'CREATE_CLASS', 'class', id, `Created class: ${payload.title}.`);
-    return record;
+    return { ...record, joinCode } as TeacherClass;
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, `classes/${id}`);
   }
@@ -1104,6 +1112,36 @@ export async function fetchTeacherAssignments(teacherId: string): Promise<ClassA
   }
 }
 
+export async function joinClassWithCode(student: UserProfile, rawCode: string): Promise<ClassEnrollment> {
+  const joinCode = rawCode.trim();
+  if (student.role !== 'student' || !/^\\d{8}$/.test(joinCode)) throw new Error('Enter a valid 8-digit class code.');
+  const inviteSnap = await getDoc(doc(db, 'classInvites', joinCode));
+  if (!inviteSnap.exists() || inviteSnap.data().active !== true) throw new Error('This class code is invalid or inactive.');
+  const invite = inviteSnap.data(); const id = sanitizeId(`${invite.classId}_${student.uid}`);
+  const record: ClassEnrollment = { id, classId: invite.classId, studentId: student.uid, teacherId: invite.teacherId, joinCode, joinedAtMs: Date.now() };
+  await setDoc(doc(db, 'enrollments', id), record); return record;
+}
+export async function fetchStudentEnrollments(studentId: string): Promise<ClassEnrollment[]> {
+  const snap = await getDocs(query(collection(db, 'enrollments'), where('studentId', '==', studentId), limit(100)));
+  return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ClassEnrollment, 'id'>) }));
+}
+export async function fetchEnrolledClassAssignments(classIds: string[]): Promise<ClassAssignment[]> {
+  const groups = await Promise.all([...new Set(classIds)].slice(0, 30).map(async (classId) => {
+    const snap = await getDocs(query(collection(db, 'assignments'), where('classId', '==', classId), where('published', '==', true), limit(100)));
+    return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ClassAssignment, 'id'>) }));
+  })); return groups.flat().sort((a, b) => b.createdAtMs - a.createdAtMs);
+}
+export async function fetchStudentSubmissions(studentId: string): Promise<AssignmentSubmission[]> {
+  const snap = await getDocs(query(collection(db, 'assignmentSubmissions'), where('studentId', '==', studentId), limit(200)));
+  return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<AssignmentSubmission, 'id'>) }));
+}
+export async function submitClassAssignment(student: UserProfile, assignment: ClassAssignment, responseText: string): Promise<AssignmentSubmission> {
+  const response = responseText.trim(); if (student.role !== 'student' || response.length < 2 || response.length > 5000) throw new Error('Write an answer between 2 and 5,000 characters.');
+  const id = sanitizeId(`${assignment.id}_${student.uid}`); const old = await getDoc(doc(db, 'assignmentSubmissions', id));
+  if (old.exists() && old.data().status === 'graded') throw new Error('A graded submission is locked.');
+  const record: AssignmentSubmission = { id, assignmentId: assignment.id, classId: assignment.classId, teacherId: assignment.teacherId, studentId: student.uid, responseText: response, submittedAtMs: Date.now(), status: 'submitted' };
+  await setDoc(doc(db, 'assignmentSubmissions', id), record); return record;
+}
 export async function createLessonItem(
   actor: UserProfile,
   payload: Omit<Lesson, 'id' | 'authorId'>,
