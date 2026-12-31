@@ -1032,7 +1032,8 @@ export default function App() {
                     lang={lang}
                     t={t}
                     subjects={subjects}
-                    resources={resources}
+                    gradeLevel={profile.gradeLevel ?? 12}
+                    stream={profile.stream}
                   />
                 )}
 

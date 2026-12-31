@@ -9,6 +9,7 @@ import {
   Upload,
 } from 'lucide-react';
 import type { TranslationStrings } from '../i18n/translations.ts';
+import { AdminStudyMaterialsPanel } from './AdminStudyMaterialsPanel.tsx';
 import {
   bulkUploadQuestionsToFirestore,
   fetchAllUsersAdmin,
@@ -255,7 +256,7 @@ export function AdminConsoleView({
   questionsCount,
   onDataRefreshed,
 }: AdminConsoleViewProps) {
-  const [tab, setTab] = useState<'overview' | 'upload' | 'users' | 'audit'>('upload');
+  const [tab, setTab] = useState<'overview' | 'upload' | 'materials' | 'users' | 'audit'>('upload');
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [logs, setLogs] = useState<AuditLogEntry[]>([]);
   const [loading, setLoading] = useState(false);
@@ -406,6 +407,7 @@ export function AdminConsoleView({
         <div className="neu-well inline-flex flex-wrap items-center gap-1 rounded-xl p-1">
           {([
             ['upload', 'JSON Upload'],
+            ['materials', 'Study Materials'],
             ['overview', t.admin.overview],
             ['users', t.admin.users],
             ['audit', t.admin.auditLogs],
@@ -438,6 +440,10 @@ export function AdminConsoleView({
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-500" aria-hidden="true" />
           <span>{errorNotice}</span>
         </div>
+      )}
+
+      {tab === 'materials' && (
+        <AdminStudyMaterialsPanel profile={profile} onDataRefreshed={onDataRefreshed} />
       )}
 
       {tab === 'upload' && (
