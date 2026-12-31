@@ -198,6 +198,12 @@ export function ExamCenterView({
           setRemainingSeconds(data.remainingSeconds);
         }
       } else {
+        await queueOfflineExamSave({
+          sessionId: sess.sessionId,
+          answers: { ...answersRef.current },
+          flaggedIds: [...flaggedRef.current],
+          updatedAtMs: Date.now(),
+        });
         setSaveState('error');
       }
     } catch {
