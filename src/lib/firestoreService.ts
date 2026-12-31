@@ -1144,6 +1144,18 @@ export async function submitClassAssignment(student: UserProfile, assignment: Cl
   const record: AssignmentSubmission = { id, assignmentId: assignment.id, classId: assignment.classId, teacherId: assignment.teacherId, studentId: student.uid, responseText: response, submittedAtMs: Date.now(), status: 'submitted' };
   await setDoc(doc(db, 'assignmentSubmissions', id), record); return record;
 }
+export async function fetchTeacherSubmissions(teacherId: string): Promise<AssignmentSubmission[]> {
+  const snap = await getDocs(query(collection(db, 'assignmentSubmissions'), where('teacherId', '==', teacherId), limit(200)));
+  return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<AssignmentSubmission, 'id'>) }));
+}
+
+export async function gradeAssignmentSubmission(actor: UserProfile, submissionId: string, grade: number, feedback: string): Promise<void> {
+  if (!['teacher', 'admin'].includes(actor.role) || !Number.isFinite(grade) || grade < 0 || grade > 100 || feedback.trim().length > 2000) {
+    throw new Error('Enter a score from 0 to 100 and feedback up to 2,000 characters.');
+  }
+  await updateDoc(doc(db, 'assignmentSubmissions', submissionId), { status: 'graded', grade, feedback: feedback.trim(), gradedAtMs: Date.now() });
+}
+
 export async function createLessonItem(
   actor: UserProfile,
   payload: Omit<Lesson, 'id' | 'authorId'>,
