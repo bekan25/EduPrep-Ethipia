@@ -1,20 +1,34 @@
 import { Fragment, type ReactNode } from 'react';
 
+function decodeEntities(value: string): string {
+  return value.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&nbsp;/g, ' ');
+}
+
+function normalizeMarkdown(value: string): string {
+  return decodeEntities(value)
+    .replace(/\\\\\*\\\\\*/g, '**')
+    .replace(/\\\\_/g, '_')
+    .replace(/\\\\#/g, '#')
+    .replace(/\\\\\|/g, '|')
+    .replace(/\s+(?=#{1,3}\s)/g, '\n')
+    .replace(/\s+(---)\s+/g, '\n$1\n')
+    .replace(/\s+(\d+[.)]\s+)/g, '\n$1')
+    .replace(/\s+([-*•]\s+)/g, '\n$1')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
 function inlineParts(value: string): ReactNode[] {
-  return value.split(/(\*\*[^*]+\*\*|\*[^*]+\*|\`[^\`]+\`)/g).map((part, index) => {
-    if (part.startsWith('**') && part.endsWith('**')) {
-      return <strong key={index} className="font-semibold text-[var(--text-primary)]">{part.slice(2, -2)}</strong>;
+  return value.split(/(\\\\\([^)]*\\\\\)|\\\\\[[^\]]*\\\\\]|\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g).map((part, index) => {
+    if ((part.startsWith('\\(') && part.endsWith('\\)')) || (part.startsWith('\\[') && part.endsWith('\\]'))) {
+      return <code key={index} className="rounded bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[0.92em] text-[var(--text-accent)]">{cleanMath(part.slice(2, -2))}</code>;
     }
-    if (part.startsWith('*') && part.endsWith('*')) {
-      return <em key={index}>{part.slice(1, -1)}</em>;
-    }
-    if (part.startsWith('`') && part.endsWith('`')) {
-      return <code key={index} className="rounded-md bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[0.9em] text-[var(--text-accent)]">{part.slice(1, -1)}</code>;
-    }
+    if (part.startsWith('**') && part.endsWith('**')) return <strong key={index} className="font-semibold text-[var(--text-primary)]">{part.slice(2, -2)}</strong>;
+    if (part.startsWith('*') && part.endsWith('*')) return <em key={index}>{part.slice(1, -1)}</em>;
+    if (part.startsWith('`') && part.endsWith('`')) return <code key={index} className="rounded-md bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[0.9em] text-[var(--text-accent)]">{part.slice(1, -1)}</code>;
     return <Fragment key={index}>{part}</Fragment>;
   });
 }
-
 function cleanMath(value: string): string {
   return value
     .replace(/\\\\/g, ' ')
@@ -29,7 +43,7 @@ function cleanMath(value: string): string {
 
 /** Safe Markdown subset for AI answers, including compact display-math blocks. */
 export function FormattedAnswer({ text, compact = false }: { text: string; compact?: boolean }) {
-  const normalized = text
+  const normalized = normalizeMarkdown(text)
     .replace(/\\\[\s*/g, '\\[')
     .replace(/\s*\\\]/g, '\\]')
     .replace(/\\\(\s*/g, '\\(')
