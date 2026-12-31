@@ -295,7 +295,7 @@ export interface ResourceItem {
   resourceUrl?: string;
   authorId: string;
   gradeLevel?: GradeLevel;
-  stream?: StudyStream;
+  stream?: StudyStream | 'common';
   publicationStatus?: PublicationStatus;
   storagePath?: string;
   mimeType?: string;
