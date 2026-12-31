@@ -67,7 +67,6 @@ export async function putPrivateObject(key: string, body: Buffer, contentType: s
     headers: {
       authorization,
       'content-type': contentType,
-      host,
       'x-amz-content-sha256': payloadHash,
       'x-amz-date': amzDate,
     },
