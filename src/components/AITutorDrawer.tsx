@@ -5,6 +5,7 @@ import { getInstantTrilingualExplanation } from '../lib/offlineCache.ts';
 import { getLocalizedField } from '../shared/curriculum.ts';
 import type { Language } from '../shared/types.ts';
 import { LanguageSelector } from './LanguageSelector.tsx';
+import { FormattedAnswer } from './FormattedAnswer.tsx';
 
 export interface TutorDrawerQuestion {
   promptEn: string;
@@ -326,7 +327,7 @@ export function AITutorDrawer({
                         : 'neu-well text-slate-800 dark:text-slate-100'
                     }`}
                   >
-                    {m.text}
+                    {m.role === 'assistant' ? <FormattedAnswer text={m.text} /> : m.text}
                   </div>
                 </div>
               ))}
