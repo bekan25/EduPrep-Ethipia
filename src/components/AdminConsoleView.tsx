@@ -225,11 +225,10 @@ function parseQuestionPack(rawJson: string): ParsedPackResult {
       explanationAm,
       approvedLanguages,
       sourceLabel,
-      verificationStatus:
-        obj.verificationStatus === 'pending' || obj.verificationStatus === 'rejected'
-          ? obj.verificationStatus
-          : 'verified',
-      publicationStatus: obj.publicationStatus === 'draft' ? 'draft' : 'published',
+      // Imported JSON is untrusted content. It must be reviewed before publication.
+      // Never let an uploaded pack self-assert verified or published status.
+      verificationStatus: 'pending',
+      publicationStatus: 'draft',
     });
   });
 
