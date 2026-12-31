@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Download, ExternalLink, FileText, FolderOpen, Search } from 'lucide-react';
 import { auth } from '../lib/firebase.ts';
 import type { TranslationStrings } from '../i18n/translations.ts';
@@ -10,21 +10,44 @@ interface ResourcesViewProps {
   lang: Language;
   t: TranslationStrings;
   subjects: Subject[];
-  resources: ResourceItem[];
   gradeLevel: GradeLevel;
   stream: StudyStream;
 }
 
-export function ResourcesView({ lang, t, subjects, resources, gradeLevel, stream }: ResourcesViewProps) {
+export function ResourcesView({ lang, t, subjects, gradeLevel, stream }: ResourcesViewProps) {
+  const [materials, setMaterials] = useState<ResourceItem[]>([]);
+  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [subjectFilter, setSubjectFilter] = useState('all');
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [openingId, setOpeningId] = useState<string | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
 
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      setLoading(true);
+      try {
+        const user = auth.currentUser;
+        if (!user) throw new Error('Please sign in again to view study materials.');
+        const token = await user.getIdToken();
+        const response = await fetch('/api/resources', { headers: { Authorization: `Bearer ${token}` } });
+        const payload = await response.json().catch(() => ({})) as { materials?: ResourceItem[]; error?: string };
+        if (!response.ok) throw new Error(payload.error || 'Study materials could not be loaded.');
+        if (active) setMaterials(payload.materials || []);
+      } catch (error) {
+        if (active) setDownloadError(error instanceof Error ? error.message : 'Study materials could not be loaded.');
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    void load();
+    return () => { active = false; };
+  }, [gradeLevel, stream]);
+
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
-    return resources.filter((r) => {
+    return materials.filter((r) => {
       if (r.gradeLevel !== undefined && r.gradeLevel !== gradeLevel) return false;
       if (r.stream && r.stream !== stream) return false;
       if (r.publicationStatus && r.publicationStatus !== 'published') return false;
@@ -37,15 +60,15 @@ export function ResourcesView({ lang, t, subjects, resources, gradeLevel, stream
         r.chapter.toLowerCase().includes(term)
       );
     });
-  }, [resources, search, subjectFilter, categoryFilter, gradeLevel, stream]);
+  }, [materials, search, subjectFilter, categoryFilter, gradeLevel, stream]);
 
   const handleOpenResource = async (resource: ResourceItem) => {
     setDownloadError(null);
-    if (resource.resourceUrl && !resource.storagePath) {
+    if (resource.resourceUrl && !resource.mimeType) {
       window.open(resource.resourceUrl, '_blank', 'noopener,noreferrer');
       return;
     }
-    if (!resource.storagePath) {
+    if (resource.publicationStatus !== 'published') {
       setDownloadError('This resource has no attached PDF file yet.');
       return;
     }
@@ -62,7 +85,9 @@ export function ResourcesView({ lang, t, subjects, resources, gradeLevel, stream
       });
       const payload = await response.json().catch(() => ({})) as { url?: string; error?: string };
       if (!response.ok || !payload.url) throw new Error(payload.error || 'Download is temporarily unavailable.');
-      window.open(payload.url, '_blank', 'noopener,noreferrer');
+      const tab = window.open('about:blank', '_blank');
+      if (tab) tab.location.href = payload.url;
+      else window.location.href = payload.url;
     } catch (error) {
       setDownloadError(error instanceof Error ? error.message : 'Could not open this PDF.');
     } finally {
@@ -99,14 +124,14 @@ export function ResourcesView({ lang, t, subjects, resources, gradeLevel, stream
 
       {downloadError && <p role="alert" className="rounded-xl bg-rose-500/10 px-4 py-3 text-sm text-rose-700 dark:text-rose-200">{downloadError}</p>}
 
-      {filtered.length === 0 ? (
+      {loading ? <Card padding="lg"><p className="text-sm text-[var(--text-muted)]">Loading your study materials...</p></Card> : filtered.length === 0 ? (
         <EmptyState icon={<FolderOpen className="h-6 w-6" aria-hidden="true" />} title={t.common.noResults} description="No published study materials match your grade, stream, and filters yet." />
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
           {filtered.map((res) => {
             const titleLoc = getLocalizedField(lang, res.titleEn, res.titleOm, res.titleAm);
             const subj = subjects.find((s) => s.id === res.subjectId);
-            const hasFile = Boolean(res.storagePath || res.resourceUrl);
+            const hasFile = Boolean(res.mimeType === 'application/pdf' || res.resourceUrl);
             return (
               <Card key={res.id} variant="interactive" padding="lg" className="flex flex-col justify-between">
                 <div>
