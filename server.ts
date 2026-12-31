@@ -507,8 +507,39 @@ app.post('/api/exams/session/:sessionId/submit', verifyFirebaseToken, (req: Auth
 });
 
 // AI Educational Assistant powered by Groq (server-side only; API key never reaches the browser)
-const tutorSchema = z.object({
-  prompt: z.string().min(1).max(2000),
+const tutorSchema = z.preprocess((input) => {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return input;
+  const body = input as Record<string, unknown>;
+  const history = Array.isArray(body.history)
+    ? body.history
+        .filter((item): item is Record<string, unknown> =>
+          Boolean(item && typeof item === 'object' && !Array.isArray(item)),
+        )
+        .filter((item) =>
+          (item.role === 'user' || item.role === 'assistant') && typeof item.text === 'string',
+        )
+        .slice(-8)
+        .map((item) => ({
+          role: item.role,
+          // Older assistant answers can be longer than the student's input limit.
+          text: (item.text as string).slice(0, 2000),
+        }))
+    : undefined;
+
+  return {
+    ...body,
+    prompt: typeof body.prompt === 'string' ? body.prompt.trim() : body.prompt,
+    language: body.language === 'om' || body.language === 'am' || body.language === 'en'
+      ? body.language
+      : 'en',
+    subject: typeof body.subject === 'string' ? body.subject.slice(0, 80) : 'General',
+    questionContext: typeof body.questionContext === 'string'
+      ? body.questionContext.slice(0, 1000)
+      : undefined,
+    history,
+  };
+}, z.object({
+  prompt: z.string().min(1, 'Question is required').max(2000, 'Question is too long'),
   language: z.enum(['om', 'am', 'en']).default('en'),
   subject: z.string().max(80).default('General'),
   questionContext: z.string().max(1000).optional(),
@@ -521,7 +552,7 @@ const tutorSchema = z.object({
     )
     .max(8)
     .optional(),
-});
+}));
 
 const LANG_DIRECTIVES: Record<Language, string> = {
   om: 'Respond clearly in natural, grammatically accurate Afaan Oromoo (Qubee). Keep standard mathematical/scientific symbols and formulas intact.',
@@ -601,7 +632,12 @@ app.post('/api/ai/tutor', verifyFirebaseToken, async (req: AuthenticatedRequest,
 
   const parsed = tutorSchema.safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ error: 'Please enter a valid academic question (max 2,000 characters).' });
+    // Log validation paths only; never log the student's question or personal content.
+    console.warn('AI tutor request validation failed:', parsed.error.issues.map((issue) => ({
+      path: issue.path.join('.'),
+      code: issue.code,
+    })));
+    res.status(400).json({ error: 'Please enter a question between 1 and 2,000 characters.' });
     return;
   }
 
