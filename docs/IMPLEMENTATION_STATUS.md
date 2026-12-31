@@ -1,0 +1,66 @@
+# EduPrep implementation status and deployment notes
+
+This document records what the expansion branch actually implements. A roadmap item is not considered complete merely because it appears in the product specification.
+
+## Implemented in this branch
+
+- Product scope for Grades 9–12, English/Afaan Oromoo/Amharic, adaptive learning, offline learning, teacher/reviewer, school/parent, community, and advanced AI is documented in PRODUCT_SPECIFICATION.md.
+- Existing Firebase Authentication, Firestore, React, Express, Gemini, and PWA architecture is retained.
+- Admin role changes update the user role and admin membership marker in one Firestore batch.
+- The bootstrap administrator cannot be demoted through the current admin screen.
+- Admin JSON question imports are forced to pending review and draft.
+- Student Firestore question reads require both published and verified status.
+- Express exam start now loads only verified, published question documents from Firestore; it no longer uses bundled sample questions for a live exam session.
+- Exam start requests include the student's grade and stream.
+- Server-side Firebase Admin initialization accepts FIREBASE_SERVICE_ACCOUNT_JSON, including the standard snake_case service-account JSON property names. Application Default Credentials are also supported.
+- A deterministic adaptive mastery, readiness, and study-plan engine is available in shared code.
+- An authenticated recommendations endpoint reads saved exam attempts and derives topic-level recommendations.
+- An IndexedDB-backed queue stores failed exam-answer snapshots and retries them when connectivity returns.
+- AI tutor and summary instructions now cover Grades 9–12.
+- CI runs TypeScript validation, unit tests, and the Vite production build.
+
+## Required deployment configuration
+
+For server-side Firestore reads on Render or another host, configure one of:
+
+1. FIREBASE_SERVICE_ACCOUNT_JSON: the complete service-account JSON as a secret environment variable. It must belong to the same Firebase project ID in firebase-applet-config.json. Never commit this value.
+2. Application Default Credentials provided by the hosting environment.
+
+The service account should have only the Firebase/Firestore permissions required by the server. Do not use a personal account key or expose this credential to Vite/browser variables.
+
+Without server-side credentials, authentication token verification can still work, but the new live exam question repository and personalized recommendation endpoint will return a service-unavailable response. This is intentional: the server must not silently substitute sample questions for a real examination.
+
+## Firestore question publication contract
+
+A question is eligible for a live examination and student read only when:
+- publicationStatus is published;
+- verificationStatus is verified;
+- its gradeLevel matches the student's selected grade (legacy records without gradeLevel are treated as Grade 12);
+- it matches the exam subject/stream and language requirements.
+
+Imported JSON packs start as pending/draft. An authorized reviewer/admin must inspect content, answer, explanation, translations, source evidence, and curriculum mapping before publication. Never label AI-generated or unverified content as an official past examination.
+
+## Not yet complete
+
+The following remain roadmap work and must not be represented as shipped:
+- Full official curriculum chapter/topic coverage for every Grade 9–12 subject.
+- Dedicated reviewer workflow and reviewer role.
+- School and parent portals, enrollment, consent, and reporting.
+- Full teacher class/assignment lifecycle.
+- Community moderation, real-time quiz battles, and privacy-safe national/regional leaderboards.
+- Voice tutor, Snap & Solve, document-grounded textbook assistant, career guidance, and certificates.
+- A production-grade shared exam-session store. The existing exam session store persists to local disk and is not suitable for ephemeral or multi-instance hosting without a shared durable store.
+- Complete offline content-pack lifecycle and conflict-resolution UX. The answer queue covers exam answer snapshots only.
+- End-to-end browser tests, Firestore emulator security tests, and real-device low-end Android validation.
+
+## Release gates
+
+Do not merge or deploy this branch until:
+- GitHub Actions passes;
+- Firestore rules are tested in the Firebase Emulator against student, teacher, reviewer, and admin cases;
+- the service-account secret is configured in the preview environment;
+- representative reviewed questions exist for each enabled grade/stream/exam;
+- exam session durability is migrated to a shared durable store or hosting persistence is explicitly guaranteed;
+- privacy, accessibility, and mobile/offline checks pass.
+
+Production deployment and merge remain owner-controlled.
