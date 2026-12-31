@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react';
-import type { UserProfile, Subject, TeacherClass, ClassAssignment, GradeLevel, StudyStream } from '../shared/types.ts';
-import { createTeacherClass, fetchTeacherClasses, createClassAssignment, fetchTeacherAssignments } from '../lib/firestoreService.ts';
+import type { UserProfile, Subject, TeacherClass, ClassAssignment, AssignmentSubmission, GradeLevel, StudyStream } from '../shared/types.ts';
+import { createTeacherClass, fetchTeacherClasses, createClassAssignment, fetchTeacherAssignments, fetchTeacherSubmissions, gradeAssignmentSubmission } from '../lib/firestoreService.ts';
 
 interface Props { profile: UserProfile; subjects: Subject[]; }
 
 export function TeacherClassroomPanel({ profile, subjects }: Props) {
   const [classes, setClasses] = useState<TeacherClass[]>([]);
   const [assignments, setAssignments] = useState<ClassAssignment[]>([]);
+  const [submissions, setSubmissions] = useState<AssignmentSubmission[]>([]);
+  const [grades, setGrades] = useState<Record<string, string>>({});
+  const [feedback, setFeedback] = useState<Record<string, string>>({});
   const [title, setTitle] = useState('');
   const [gradeLevel, setGradeLevel] = useState<GradeLevel>(12);
   const [stream, setStream] = useState<StudyStream>('natural');
@@ -21,10 +24,10 @@ export function TeacherClassroomPanel({ profile, subjects }: Props) {
 
   useEffect(() => {
     let active = true;
-    Promise.all([fetchTeacherClasses(profile.uid), fetchTeacherAssignments(profile.uid)])
-      .then(([nextClasses, nextAssignments]) => {
+    Promise.all([fetchTeacherClasses(profile.uid), fetchTeacherAssignments(profile.uid), fetchTeacherSubmissions(profile.uid)])
+      .then(([nextClasses, nextAssignments, nextSubmissions]) => {
         if (!active) return;
-        setClasses(nextClasses); setAssignments(nextAssignments);
+        setClasses(nextClasses); setAssignments(nextAssignments); setSubmissions(nextSubmissions);
         setClassId(nextClasses[0]?.id ?? '');
       })
       .catch(() => { if (active) setError('Could not load your classes. Check your connection and permissions.'); });
@@ -53,6 +56,19 @@ export function TeacherClassroomPanel({ profile, subjects }: Props) {
       setAssignments((current) => [created, ...current]);
       setAssignmentTitle(''); setInstructions(''); setDueDate(''); setMessage('Assignment created and saved.');
     } catch { setError('Could not create assignment. Check your connection and permissions.'); }
+    finally { setBusy(false); }
+  };
+
+  const gradeSubmission = async (submission: AssignmentSubmission) => {
+    const rawGrade = grades[submission.id];
+    if (rawGrade === undefined || rawGrade.trim() === '') { setError('Enter a score before saving feedback.'); return; }
+    setBusy(true); setError(''); setMessage('');
+    try {
+      const grade = Number(rawGrade);
+      await gradeAssignmentSubmission(profile, submission.id, grade, feedback[submission.id] ?? '');
+      setSubmissions((items) => items.map((item) => item.id === submission.id ? { ...item, status: 'graded', grade, feedback: feedback[submission.id] ?? '', gradedAtMs: Date.now() } : item));
+      setMessage('Grade and feedback saved.');
+    } catch (e) { setError(e instanceof Error ? e.message : 'Could not save feedback.'); }
     finally { setBusy(false); }
   };
 
@@ -95,6 +111,23 @@ export function TeacherClassroomPanel({ profile, subjects }: Props) {
       <div className="glass-panel rounded-2xl p-5"><h2 className="mb-3 text-base font-bold">Assignments ({assignments.length})</h2>
         {assignments.length ? assignments.map((item) => <div key={item.id} className="border-b border-slate-200/70 py-3 text-sm last:border-0 dark:border-white/10"><p className="font-semibold">{item.title}</p><p className="line-clamp-2 text-xs text-slate-500">{item.instructions}</p><p className="mt-1 text-xs text-slate-500">{classes.find((c) => c.id === item.classId)?.title ?? 'Class'} · {item.dueAtMs ? new Date(item.dueAtMs).toLocaleDateString() : 'No due date'}</p></div>) : <p className="text-sm text-slate-500">No assignments created yet.</p>}
       </div>
+    </div>
+    <div className="glass-panel rounded-2xl p-5">
+      <h2 className="mb-3 text-base font-bold">Student submissions ({submissions.length})</h2>
+      {submissions.length ? submissions.map((item) => (
+        <article key={item.id} className="border-b border-slate-200/70 py-3 last:border-0 dark:border-white/10">
+          <p className="text-sm font-semibold">{assignments.find((a) => a.id === item.assignmentId)?.title ?? 'Assignment submission'}</p>
+          <p className="mt-2 whitespace-pre-wrap text-sm text-slate-600 dark:text-slate-300">{item.responseText}</p>
+          <p className="mt-1 break-all text-xs text-slate-500">Student account: {item.studentId} · {item.status}</p>
+          {item.status === 'graded' ? <p className="mt-2 text-sm font-semibold">Score: {item.grade ?? '—'}/100 <span className="font-normal">{item.feedback}</span></p> : (
+            <div className="mt-3 grid gap-2 sm:grid-cols-[110px_1fr_auto]">
+              <input aria-label="Grade out of 100" type="number" min="0" max="100" step="0.5" value={grades[item.id] ?? ''} onChange={(e) => setGrades((old) => ({ ...old, [item.id]: e.target.value }))} placeholder="Score /100" className="neu-input rounded-lg px-3 py-2 text-sm" />
+              <input aria-label="Feedback" maxLength={2000} value={feedback[item.id] ?? ''} onChange={(e) => setFeedback((old) => ({ ...old, [item.id]: e.target.value }))} placeholder="Feedback for student" className="neu-input rounded-lg px-3 py-2 text-sm" />
+              <button type="button" disabled={busy || grades[item.id] === undefined || grades[item.id].trim() === '' || Number(grades[item.id]) < 0 || Number(grades[item.id]) > 100} onClick={() => gradeSubmission(item)} className="btn-neu-primary rounded-lg px-3 py-2 text-xs font-semibold disabled:opacity-50">Save grade</button>
+            </div>
+          )}
+        </article>
+      )) : <p className="text-sm text-slate-500">No student submissions yet.</p>}
     </div>
   </section>;
 }
