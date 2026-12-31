@@ -635,7 +635,11 @@ const LANG_DIRECTIVES: Record<Language, string> = {
 
 type AIMessage = { role: 'system' | 'user' | 'assistant'; content: string };
 
-async function requestAI(messages: AIMessage[], maxCompletionTokens = 650): Promise<string> {
+async function requestAI(
+  messages: AIMessage[],
+  maxCompletionTokens = 650,
+  attachment?: { mimeType: 'application/pdf'; data: string },
+): Promise<string> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw new Error('GEMINI_NOT_CONFIGURED');
 
@@ -647,7 +651,9 @@ async function requestAI(messages: AIMessage[], maxCompletionTokens = 650): Prom
     .filter((message) => message.role !== 'system')
     .map((message) => `${message.role === 'assistant' ? 'Tutor' : 'Student'}: ${message.content}`)
     .join('\\n\\n');
-  const contents = [{ role: 'user', parts: [{ text: conversation }] }];
+  const parts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }> = [{ text: conversation }];
+  if (attachment) parts.push({ inlineData: { mimeType: attachment.mimeType, data: attachment.data } });
+  const contents = [{ role: 'user', parts }];
 
   try {
     const response = await fetch(
@@ -784,6 +790,59 @@ app.post('/api/ai/tutor', verifyFirebaseToken, async (req: AuthenticatedRequest,
     aiErrorResponse(error, res, 'tutor');
   }
 });
+
+// Ask Your Textbook: accept one small PDF and send it directly to Gemini for this request.
+// Files are processed in memory only; EduPrep does not persist the uploaded PDF.
+app.post(
+  '/api/ai/tutor/document',
+  verifyFirebaseToken,
+  express.raw({ type: 'application/pdf', limit: '8mb' }),
+  async (req: AuthenticatedRequest, res: Response) => {
+    const uid = req.auth!.uid;
+    if (!checkRateLimit(`tutor-document:${uid}`, 5, 60_000)) {
+      res.status(429).json({ error: 'PDF question limit reached. Please wait a minute.' });
+      return;
+    }
+    const file = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+    const question = String(req.get('x-document-question') || '').trim().slice(0, 1200);
+    const subject = String(req.get('x-document-subject') || 'General Grade 12').slice(0, 80);
+    const languageHeader = req.get('x-document-language');
+    const language: Language = languageHeader === 'om' || languageHeader === 'am' ? languageHeader : 'en';
+
+    if (!file.length || file.length > 8 * 1024 * 1024) {
+      res.status(400).json({ error: 'Choose a PDF file smaller than 8 MB.' });
+      return;
+    }
+    if (file.subarray(0, 5).toString('ascii') !== '%PDF-') {
+      res.status(400).json({ error: 'This file is not a valid PDF document.' });
+      return;
+    }
+    if (question.length < 1) {
+      res.status(400).json({ error: 'Write a question about your PDF first.' });
+      return;
+    }
+
+    const systemInstruction = [
+      'You are EduPrep Ethiopia, a careful Grade 9–12 teacher and Grade 12 entrance-exam coach.',
+      LANG_DIRECTIVES[language],
+      'The student attached a PDF textbook or study note. Read the document and answer the student question using its content as the primary source.',
+      'If the answer is present in the PDF, explain it clearly and cite the relevant page number or section when visible. Never invent page numbers or pretend the PDF contains information it does not.',
+      'If the PDF is scanned, unclear, incomplete, or unreadable, say which limitation applies and ask for a clearer page or text. You may add general knowledge only in a separately labelled note.',
+      'For Mathematics, show the formula, define symbols, substitute values, work through each step, and verify the final result. Use readable compact Markdown and correct LaTeX.',
+      'Never claim generated practice questions are official past entrance-exam questions.',
+    ].join(' ');
+
+    try {
+      const reply = await requestAI([
+        { role: 'system', content: systemInstruction },
+        { role: 'user', content: `Subject: ${subject}\\nStudent question: ${question}\\nPlease use the attached PDF as the main reference.` },
+      ], 1100, { mimeType: 'application/pdf', data: file.toString('base64') });
+      res.json({ reply, language, provider: 'gemini', documentProcessed: true });
+    } catch (error) {
+      aiErrorResponse(error, res, 'tutor');
+    }
+  },
+);
 
 const summarySchema = z.object({
   subject: z.string().min(1).max(80),
