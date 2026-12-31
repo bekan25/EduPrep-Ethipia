@@ -294,6 +294,12 @@ export interface ResourceItem {
   verified: boolean;
   resourceUrl?: string;
   authorId: string;
+  gradeLevel?: GradeLevel;
+  stream?: StudyStream;
+  publicationStatus?: PublicationStatus;
+  storagePath?: string;
+  mimeType?: string;
+  sizeBytes?: number;
 }
 
 export interface NotificationItem {
