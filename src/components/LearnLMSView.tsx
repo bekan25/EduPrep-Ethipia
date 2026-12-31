@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import type { TranslationStrings } from '../i18n/translations.ts';
 import { apiFetch } from '../lib/apiClient.ts';
+import { FormattedAnswer } from './FormattedAnswer.tsx';
 import {
   getOfflinePacks,
   getTotalOfflineSizeKb,
@@ -441,8 +442,8 @@ export function LearnLMSView({
                           <h3 className="text-xs font-semibold text-[var(--text-accent)]">
                             Revision Summary ({lessonLang.toUpperCase()})
                           </h3>
-                          <div className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-[var(--text-secondary)]">
-                            {summaryText}
+                          <div className="mt-3 text-[var(--text-secondary)]">
+                            <FormattedAnswer text={summaryText} />
                           </div>
                         </div>
                       )}
