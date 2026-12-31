@@ -33,7 +33,7 @@ export function TeacherStudioView({
   onCreateLesson,
   onReviewQuestion,
 }: TeacherStudioViewProps) {
-  const [tab, setTab] = useState<'question' | 'lesson' | 'queue'>('question');
+  const [tab, setTab] = useState<'question' | 'lesson' | 'queue'>(profile.role === 'reviewer' ? 'queue' : 'question');
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -70,7 +70,7 @@ export function TeacherStudioView({
       <div className="glass-panel rounded-2xl p-8 animate-fade-up">
         <h1 className="text-xl font-bold text-slate-950 dark:text-[#F8FAFC]">{t.teacher.title}</h1>
         <p className="mt-2 text-sm text-slate-600 dark:text-[#94A3B8]">
-          This studio is restricted to approved Teachers and Administrators. Contact an administrator to request content creator access.
+          This studio is restricted to approved Teachers, Reviewers, and Administrators. Contact an administrator to request content creator access.
         </p>
       </div>
     );
