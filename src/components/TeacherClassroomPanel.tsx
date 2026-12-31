@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import type { UserProfile, Subject, TeacherClass, ClassAssignment, AssignmentSubmission, GradeLevel, StudyStream } from '../shared/types.ts';
-import { createTeacherClass, fetchTeacherClasses, createClassAssignment, fetchTeacherAssignments, fetchTeacherSubmissions, gradeAssignmentSubmission } from '../lib/firestoreService.ts';
+import type { UserProfile, Subject, TeacherClass, ClassAssignment, AssignmentSubmission, ClassEnrollment, GradeLevel, StudyStream } from '../shared/types.ts';
+import { createTeacherClass, fetchTeacherClasses, createClassAssignment, fetchTeacherAssignments, fetchTeacherSubmissions, fetchTeacherEnrollments, gradeAssignmentSubmission } from '../lib/firestoreService.ts';
 
 interface Props { profile: UserProfile; subjects: Subject[]; }
 
@@ -8,6 +8,7 @@ export function TeacherClassroomPanel({ profile, subjects }: Props) {
   const [classes, setClasses] = useState<TeacherClass[]>([]);
   const [assignments, setAssignments] = useState<ClassAssignment[]>([]);
   const [submissions, setSubmissions] = useState<AssignmentSubmission[]>([]);
+  const [enrollments, setEnrollments] = useState<ClassEnrollment[]>([]);
   const [grades, setGrades] = useState<Record<string, string>>({});
   const [feedback, setFeedback] = useState<Record<string, string>>({});
   const [title, setTitle] = useState('');
@@ -24,10 +25,10 @@ export function TeacherClassroomPanel({ profile, subjects }: Props) {
 
   useEffect(() => {
     let active = true;
-    Promise.all([fetchTeacherClasses(profile.uid), fetchTeacherAssignments(profile.uid), fetchTeacherSubmissions(profile.uid)])
-      .then(([nextClasses, nextAssignments, nextSubmissions]) => {
+    Promise.all([fetchTeacherClasses(profile.uid), fetchTeacherAssignments(profile.uid), fetchTeacherSubmissions(profile.uid), fetchTeacherEnrollments(profile.uid)])
+      .then(([nextClasses, nextAssignments, nextSubmissions, nextEnrollments]) => {
         if (!active) return;
-        setClasses(nextClasses); setAssignments(nextAssignments); setSubmissions(nextSubmissions);
+        setClasses(nextClasses); setAssignments(nextAssignments); setSubmissions(nextSubmissions); setEnrollments(nextEnrollments);
         setClassId(nextClasses[0]?.id ?? '');
       })
       .catch(() => { if (active) setError('Could not load your classes. Check your connection and permissions.'); });
@@ -111,6 +112,16 @@ export function TeacherClassroomPanel({ profile, subjects }: Props) {
       <div className="glass-panel rounded-2xl p-5"><h2 className="mb-3 text-base font-bold">Assignments ({assignments.length})</h2>
         {assignments.length ? assignments.map((item) => <div key={item.id} className="border-b border-slate-200/70 py-3 text-sm last:border-0 dark:border-white/10"><p className="font-semibold">{item.title}</p><p className="line-clamp-2 text-xs text-slate-500">{item.instructions}</p><p className="mt-1 text-xs text-slate-500">{classes.find((c) => c.id === item.classId)?.title ?? 'Class'} · {item.dueAtMs ? new Date(item.dueAtMs).toLocaleDateString() : 'No due date'}</p></div>) : <p className="text-sm text-slate-500">No assignments created yet.</p>}
       </div>
+    </div>
+    <div className="glass-panel rounded-2xl p-5">
+      <h2 className="mb-3 text-base font-bold">Class roster ({enrollments.length} students enrolled)</h2>
+      {classes.length ? classes.map((item) => {
+        const members = enrollments.filter((enrollment) => enrollment.classId === item.id);
+        return <div key={item.id} className="border-b border-slate-200/70 py-3 last:border-0 dark:border-white/10">
+          <div className="flex items-center justify-between gap-3"><p className="text-sm font-semibold">{item.title}</p><span className="text-xs text-slate-500">{members.length} student(s)</span></div>
+          {members.length ? <ul className="mt-2 space-y-1">{members.map((member) => <li key={member.id} className="break-all text-xs text-slate-500">Student ID: {member.studentId}</li>)}</ul> : <p className="mt-1 text-xs text-slate-500">No students have joined this class yet.</p>}
+        </div>;
+      }) : <p className="text-sm text-slate-500">Create a class to start a roster.</p>}
     </div>
     <div className="glass-panel rounded-2xl p-5">
       <h2 className="mb-3 text-base font-bold">Student submissions ({submissions.length})</h2>
