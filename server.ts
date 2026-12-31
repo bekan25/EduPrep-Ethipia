@@ -12,7 +12,6 @@ import {
 import {
   getActiveExamSessionForUser,
   getExamSession,
-  loadExamSessions,
   persistExamSession,
   type ServerExamSession,
 } from './server/examStore.ts';
@@ -61,8 +60,6 @@ function checkRateLimit(key: string, limit: number, windowMs: number): boolean {
   return true;
 }
 
-// Load persisted CBT exam sessions from disk on startup
-loadExamSessions();
 
 function shuffleArray<T>(items: T[]): T[] {
   const copy = [...items];
@@ -226,9 +223,9 @@ function serializePublicSession(session: ServerExamSession) {
 }
 
 // Restore authenticated user's active unsubmitted exam session after refresh or server restart
-app.get('/api/exams/active', verifyFirebaseToken, (req: AuthenticatedRequest, res: Response) => {
+app.get('/api/exams/active', verifyFirebaseToken, async (req: AuthenticatedRequest, res: Response) => {
   const uid = req.auth!.uid;
-  const active = getActiveExamSessionForUser(uid);
+  const active = await getActiveExamSessionForUser(uid);
   if (!active) {
     res.json({ session: null });
     return;
@@ -236,10 +233,10 @@ app.get('/api/exams/active', verifyFirebaseToken, (req: AuthenticatedRequest, re
   res.json({ session: serializePublicSession(active) });
 });
 
-app.get('/api/exams/session/:sessionId', verifyFirebaseToken, (req: AuthenticatedRequest, res: Response) => {
+app.get('/api/exams/session/:sessionId', verifyFirebaseToken, async (req: AuthenticatedRequest, res: Response) => {
   const uid = req.auth!.uid;
   const sessionId = String(req.params.sessionId || '');
-  const session = getExamSession(sessionId);
+  const session = await getExamSession(sessionId);
   if (!session) {
     res.status(404).json({ error: 'Exam session not found.' });
     return;
@@ -344,7 +341,7 @@ app.post('/api/exams/start', verifyFirebaseToken, async (req: AuthenticatedReque
     submitted: false,
   };
 
-  persistExamSession(session);
+  await persistExamSession(session);
   res.json(serializePublicSession(session));
 });
 
@@ -431,7 +428,7 @@ const saveAnswerSchema = z.object({
   flaggedIds: z.array(z.string().max(128)).max(250).default([]),
 });
 
-app.post('/api/exams/session/:sessionId/save', verifyFirebaseToken, (req: AuthenticatedRequest, res: Response) => {
+app.post('/api/exams/session/:sessionId/save', verifyFirebaseToken, async (req: AuthenticatedRequest, res: Response) => {
   const uid = req.auth!.uid;
   const sessionId = String(req.params.sessionId || '');
   const session = getExamSession(sessionId);
@@ -484,7 +481,7 @@ const submitExamSchema = z.object({
   answers: z.record(z.string().max(128), z.string().max(200)).optional(),
 });
 
-app.post('/api/exams/session/:sessionId/submit', verifyFirebaseToken, (req: AuthenticatedRequest, res: Response) => {
+app.post('/api/exams/session/:sessionId/submit', verifyFirebaseToken, async (req: AuthenticatedRequest, res: Response) => {
   const uid = req.auth!.uid;
   const sessionId = String(req.params.sessionId || '');
   const session = getExamSession(sessionId);
