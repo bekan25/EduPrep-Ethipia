@@ -7,6 +7,7 @@ This document records what the expansion branch actually implements. A roadmap i
 - Product scope for Grades 9–12, English/Afaan Oromoo/Amharic, adaptive learning, offline learning, teacher/reviewer, school/parent, community, and advanced AI is documented in PRODUCT_SPECIFICATION.md.
 - Existing Firebase Authentication, Firestore, React, Express, Gemini, and PWA architecture is retained.
 - Admin role changes update the user role and admin membership marker in one Firestore batch.
+- Admins can assign a dedicated reviewer role. Reviewers see a restricted review-queue-only studio and can approve/publish or reject/draft pending questions; Firestore rules restrict reviewer updates to review-status fields and permit reviewer audit entries.
 - The bootstrap administrator cannot be demoted through the current admin screen.
 - Admin JSON question imports are forced to pending review and draft.
 - Student Firestore question reads require both published and verified status.
@@ -45,7 +46,7 @@ Imported JSON packs start as pending/draft. An authorized reviewer/admin must in
 
 The following remain roadmap work and must not be represented as shipped:
 - Full official curriculum chapter/topic coverage for every Grade 9–12 subject.
-- Dedicated reviewer workflow and reviewer role.
+- Advanced reviewer workflow (evidence attachments, review comments, multi-reviewer decisions, and reviewer analytics).
 - School and parent portals, enrollment, consent, and reporting.
 - Full teacher class/assignment lifecycle.
 - Community moderation, real-time quiz battles, and privacy-safe national/regional leaderboards.
