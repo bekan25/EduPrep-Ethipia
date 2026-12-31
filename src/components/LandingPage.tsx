@@ -587,16 +587,10 @@ export function LandingPage({
                       <span className="capitalize">
                         {subj.stream === 'common' ? 'Both streams' : `${subj.stream} science`}
                       </span>
-                      <span className="font-semibold text-[#059669] dark:text-[#22D3EE] inline-flex items-center gap-1 tabular-nums">
-                        <span>Explore · {pct}%</span>
+                      <span className="inline-flex items-center gap-1 font-semibold text-[#059669] dark:text-[#22D3EE]">
+                        <span>Explore subject</span>
                         <ArrowRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-1" aria-hidden="true" />
                       </span>
-                    </div>
-                    <div className="neu-well mt-2.5 h-2 w-full overflow-hidden rounded-full p-[1px]">
-                      <div
-                        className="h-full rounded-full bg-gradient-to-r from-[#10B981] to-[#06B6D4] shadow-[0_0_10px_rgba(16,185,129,0.45)]"
-                        style={{ width: `${pct}%` }}
-                      />
                     </div>
                   </div>
                 </button>
