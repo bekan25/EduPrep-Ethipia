@@ -520,7 +520,7 @@ app.post('/api/exams/session/:sessionId/submit', verifyFirebaseToken, async (req
 
   session.submitted = true;
   session.result = buildResult(session, parsed.data.language);
-  persistExamSession(session);
+  await persistExamSession(session);
   res.json({ result: session.result, alreadySubmitted: false });
 });
 
