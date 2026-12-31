@@ -466,7 +466,7 @@ app.post('/api/exams/session/:sessionId/save', verifyFirebaseToken, async (req: 
     }
   }
   session.flaggedIds = new Set(parsed.data.flaggedIds.filter((id) => validQuestionIds.has(id)));
-  persistExamSession(session);
+  await persistExamSession(session);
 
   res.json({
     saved: true,
@@ -484,7 +484,7 @@ const submitExamSchema = z.object({
 app.post('/api/exams/session/:sessionId/submit', verifyFirebaseToken, async (req: AuthenticatedRequest, res: Response) => {
   const uid = req.auth!.uid;
   const sessionId = String(req.params.sessionId || '');
-  const session = getExamSession(sessionId);
+  const session = await getExamSession(sessionId);
   if (!session) {
     res.status(404).json({ error: 'Exam session not found.' });
     return;
