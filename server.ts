@@ -587,8 +587,8 @@ async function requestAI(messages: AIMessage[], maxCompletionTokens = 650): Prom
         body: JSON.stringify({
           ...(systemInstruction ? { systemInstruction: { parts: [{ text: systemInstruction }] } } : {}),
           contents,
+          // Leave temperature at the model default for Gemini 3.x compatibility.
           generationConfig: {
-            temperature: 0.2,
             maxOutputTokens: maxCompletionTokens,
           },
         }),
@@ -605,7 +605,14 @@ async function requestAI(messages: AIMessage[], maxCompletionTokens = 650): Prom
 
     if (!response.ok || payload?.error) {
       const providerCode = payload?.error?.status || payload?.error?.code || 'provider_error';
-      console.warn('Gemini request failed:', { model, status: response.status, code: providerCode });
+      // Keep provider diagnostics server-side; never log the API key or student prompt.
+      const providerMessage = (payload?.error?.message || '').slice(0, 300);
+      console.warn('Gemini request failed:', {
+        model,
+        status: response.status,
+        code: providerCode,
+        message: providerMessage,
+      });
       if (response.status === 401 || response.status === 403) throw new Error('GEMINI_AUTH_FAILED');
       if (response.status === 429) throw new Error('GEMINI_RATE_LIMITED');
       if (response.status === 400) throw new Error('GEMINI_BAD_REQUEST');
@@ -640,7 +647,7 @@ function aiErrorResponse(error: unknown, res: Response, feature: 'tutor' | 'summ
     return;
   }
   if (code === 'GEMINI_BAD_REQUEST') {
-    res.status(400).json({ error: 'Gemini could not process this request. Please shorten the question and try again.' });
+    res.status(400).json({ error: 'Gemini rejected the request settings or input. Please try again; if this continues, check the server diagnostic logs.' });
     return;
   }
   console.error(`Gemini ${feature} request failed:`, code || 'unknown error');
