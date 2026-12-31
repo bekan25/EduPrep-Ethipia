@@ -75,13 +75,28 @@ export async function ensureUserProfile(
 ): Promise<UserProfile> {
   const path = `users/${user.uid}`;
   try {
+    if (!user.emailVerified) {
+      throw new Error('Your Google account email must be verified before creating or loading a profile.');
+    }
     const ref = doc(db, 'users', user.uid);
     const snap = await getDoc(ref);
     if (snap.exists()) {
-      return snap.data() as UserProfile;
-    }
-    if (!user.emailVerified) {
-      throw new Error('Your Google account email must be verified before creating a profile.');
+      const profile = snap.data() as UserProfile;
+      if (isBootstrapAdmin(user.email) && profile.role !== 'admin') {
+        const batch = writeBatch(db);
+        batch.update(ref, {
+          role: 'admin',
+          updatedAt: serverTimestamp(),
+        });
+        batch.set(doc(db, 'admins', user.uid), {
+          uid: user.uid,
+          grantedBy: user.uid,
+          grantedAt: serverTimestamp(),
+        });
+        await batch.commit();
+        return { ...profile, role: 'admin' };
+      }
+      return profile;
     }
     const role: UserRole = isBootstrapAdmin(user.email) ? 'admin' : 'student';
     const profile: UserProfile = {
@@ -118,6 +133,13 @@ export async function ensureUserProfile(
       examsCompleted: 0,
       updatedAt: serverTimestamp(),
     });
+    if (role === 'admin') {
+      batch.set(doc(db, 'admins', user.uid), {
+        uid: user.uid,
+        grantedBy: user.uid,
+        grantedAt: serverTimestamp(),
+      });
+    }
     // Welcome notification
     const notifId = `welcome-${sanitizeId(user.uid)}`.slice(0, 64);
     batch.set(doc(db, 'notifications', notifId), {
