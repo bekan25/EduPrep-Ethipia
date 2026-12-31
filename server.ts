@@ -564,42 +564,87 @@ type AIMessage = { role: 'system' | 'user' | 'assistant'; content: string };
 
 async function requestAI(messages: AIMessage[], maxCompletionTokens = 650): Promise<string> {
   const apiKey = process.env.OPENROUTER_API_KEY;
-  if (!apiKey) {
-    throw new Error('OPENROUTER_NOT_CONFIGURED');
+  if (!apiKey) throw new Error('OPENROUTER_NOT_CONFIGURED');
+
+  // Use stable text-capable free models in order. The free router can occasionally
+  // select a provider that returns an empty completion, so retry with explicit models.
+  const configuredModel = process.env.OPENROUTER_MODEL?.trim();
+  const models = configuredModel && configuredModel !== 'openrouter/free'
+    ? [configuredModel, 'google/gemma-4-26b-a4b-it:free', 'nvidia/nemotron-3.5-lightning:free']
+    : [
+        'google/gemma-4-26b-a4b-it:free',
+        'nvidia/nemotron-3.5-lightning:free',
+        'google/gemma-4-31b-it:free',
+      ];
+
+  let lastError = 'OPENROUTER_REQUEST_FAILED';
+  for (const model of [...new Set(models)]) {
+    try {
+      const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          Authorization: \`Bearer \${apiKey}\`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model,
+          messages,
+          temperature: 0.2,
+          max_tokens: maxCompletionTokens,
+          stream: false,
+        }),
+        signal: AbortSignal.timeout(30_000),
+      });
+
+      const payload = (await response.json().catch(() => null)) as
+        | {
+            choices?: Array<{
+              message?: { content?: string | Array<{ type?: string; text?: string }> | null };
+              error?: { code?: string | number; message?: string };
+            }>;
+            error?: { code?: string | number; message?: string };
+          }
+        | null;
+
+      if (!response.ok || payload?.error || payload?.choices?.[0]?.error) {
+        const providerError = payload?.error || payload?.choices?.[0]?.error;
+        console.warn('OpenRouter model attempt failed:', {
+          model,
+          status: response.status,
+          code: providerError?.code ?? 'provider_error',
+        });
+        if (response.status === 401 || response.status === 403) throw new Error('OPENROUTER_AUTH_FAILED');
+        if (response.status === 402) throw new Error('OPENROUTER_PAYMENT_REQUIRED');
+        if (response.status === 429) lastError = 'OPENROUTER_RATE_LIMITED';
+        else lastError = 'OPENROUTER_REQUEST_FAILED';
+        continue;
+      }
+
+      const rawContent = payload?.choices?.[0]?.message?.content;
+      const answer = typeof rawContent === 'string'
+        ? rawContent.trim()
+        : Array.isArray(rawContent)
+          ? rawContent.map((part) => part?.text || '').join('\\n').trim()
+          : '';
+
+      if (answer) return answer;
+
+      console.warn('OpenRouter returned an empty completion; trying fallback model:', model);
+      lastError = 'OPENROUTER_EMPTY_RESPONSE';
+    } catch (error) {
+      if (error instanceof Error && ['OPENROUTER_AUTH_FAILED', 'OPENROUTER_PAYMENT_REQUIRED'].includes(error.message)) {
+        throw error;
+      }
+      lastError = error instanceof Error && error.name === 'TimeoutError'
+        ? 'OPENROUTER_TIMEOUT'
+        : error instanceof Error && error.message === 'OPENROUTER_RATE_LIMITED'
+          ? error.message
+          : 'OPENROUTER_REQUEST_FAILED';
+      console.warn('OpenRouter model attempt unavailable:', { model, code: lastError });
+    }
   }
 
-  const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      model: process.env.OPENROUTER_MODEL || 'openrouter/free',
-      messages,
-      temperature: 0.2,
-      max_tokens: maxCompletionTokens,
-      stream: false,
-    }),
-    signal: AbortSignal.timeout(45_000),
-  });
-
-  const payload = (await response.json().catch(() => null)) as
-    | { choices?: Array<{ message?: { content?: string | null } }>; error?: { message?: string } }
-    | null;
-
-  if (!response.ok) {
-    // Log only the provider status, never the request headers or secret key.
-    console.error(`OpenRouter API request failed with status ${response.status}`);
-    if (response.status === 401 || response.status === 403) throw new Error('OPENROUTER_AUTH_FAILED');
-    if (response.status === 402) throw new Error('OPENROUTER_PAYMENT_REQUIRED');
-    if (response.status === 429) throw new Error('OPENROUTER_RATE_LIMITED');
-    throw new Error('OPENROUTER_REQUEST_FAILED');
-  }
-
-  const answer = payload?.choices?.[0]?.message?.content?.trim();
-  if (!answer) throw new Error('OPENROUTER_EMPTY_RESPONSE');
-  return answer;
+  throw new Error(lastError);
 }
 
 function aiErrorResponse(error: unknown, res: Response, feature: 'tutor' | 'summary') {
