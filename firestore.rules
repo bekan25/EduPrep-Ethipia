@@ -404,6 +404,44 @@ service cloud.firestore {
       allow delete: if isValidId(subjectId) && isAdmin();
     }
 
+    // Teacher classes and assignments. Student enrollment/read access is added with the student assignment portal.
+    match /classes/{classId} {
+      allow get, list: if isSignedIn() && (resource.data.teacherId == request.auth.uid || isAdmin());
+      allow create: if isValidId(classId) && isTeacher()
+        && incoming().teacherId == request.auth.uid
+        && incoming().title is string && incoming().title.size() >= 2 && incoming().title.size() <= 100
+        && incoming().gradeLevel in [9, 10, 11, 12]
+        && incoming().stream in ['natural', 'social']
+        && incoming().subjectId is string && incoming().subjectId.size() >= 1 && incoming().subjectId.size() <= 64
+        && incoming().createdAtMs is number && incoming().updatedAtMs is number
+        && incoming().keys().hasOnly(['id', 'teacherId', 'title', 'gradeLevel', 'stream', 'subjectId', 'createdAtMs', 'updatedAtMs']);
+      allow update: if isValidId(classId) && isTeacher()
+        && existing().teacherId == request.auth.uid
+        && incoming().teacherId == existing().teacherId
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'gradeLevel', 'stream', 'subjectId', 'updatedAtMs']);
+      allow delete: if isValidId(classId) && isAdmin();
+    }
+
+    match /assignments/{assignmentId} {
+      allow get, list: if isSignedIn() && (resource.data.teacherId == request.auth.uid || isAdmin());
+      allow create: if isValidId(assignmentId) && isTeacher()
+        && incoming().teacherId == request.auth.uid
+        && incoming().classId is string
+        && exists(/databases/$(database)/documents/classes/$(incoming().classId))
+        && get(/databases/$(database)/documents/classes/$(incoming().classId)).data.teacherId == request.auth.uid
+        && incoming().title is string && incoming().title.size() >= 2 && incoming().title.size() <= 160
+        && incoming().instructions is string && incoming().instructions.size() >= 1 && incoming().instructions.size() <= 2000
+        && incoming().dueAtMs is number && incoming().published is bool
+        && incoming().createdAtMs is number
+        && incoming().keys().hasOnly(['id', 'classId', 'teacherId', 'title', 'instructions', 'dueAtMs', 'createdAtMs', 'published']);
+      allow update: if isValidId(assignmentId) && isTeacher()
+        && existing().teacherId == request.auth.uid
+        && incoming().teacherId == existing().teacherId
+        && incoming().classId == existing().classId
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'instructions', 'dueAtMs', 'published']);
+      allow delete: if isValidId(assignmentId) && isAdmin();
+    }
+
     // Lessons (published read for all, teacher/admin manage)
     match /lessons/{lessonId} {
       allow get: if isValidId(lessonId) && (resource.data.published == true || isTeacher() || isReviewer());
