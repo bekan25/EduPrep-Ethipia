@@ -6,15 +6,16 @@ function decodeEntities(value: string): string {
 
 function normalizeMarkdown(value: string): string {
   return decodeEntities(value)
-    .replace(/\\\\?\*\\?\*/g, '**')
-    .replace(/\\\\_/g, '_')
-    .replace(/\\\\#/g, '#')
-    .replace(/\\\\\|/g, '|')
-    .replace(/\s+(?=#{1,3}\s)/g, '\n')
-    .replace(/\s+(---)\s+/g, '\n$1\n')
-    .replace(/\s+(\d+[.)]\s+)/g, '\n$1')
-    .replace(/\s+([-*•]\s+)/g, '\n$1')
-    .replace(/[ \t]{2,}/g, ' ')
+    // Some providers return Markdown punctuation escaped as plain text (\\*\\*, \\#, \\|).
+    .replace(/\\\\([*_#|>])/g, '$1')
+    // Restore structure when the model sends an entire answer as one long line.
+    .replace(/[ \\t]+(?=#{1,3}\\s)/g, '\\n')
+    .replace(/[ \\t]+(?=(?:\\*\\*)?(?:Direct answer|Explanation|Worked example|Key points|Common mistakes|Quick check)(?:\\*\\*)?\\s*:)/gi, '\\n\\n')
+    .replace(/[ \\t]+(?=\\d+[.)]\\s+)/g, '\\n')
+    .replace(/[ \\t]+(?=[-*•]\\s+)/g, '\\n')
+    .replace(/[ \\t]+(---)[ \\t]+/g, '\\n$1\\n')
+    .replace(/\\r\\n?/g, '\\n')
+    .replace(/[ \\t]{2,}/g, ' ')
     .trim();
 }
 
