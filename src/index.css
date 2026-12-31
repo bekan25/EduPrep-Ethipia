@@ -626,3 +626,116 @@ html.data-saver .glass-panel-hover:hover {
     animation: none;
   }
 }
+
+
+/* Complete workspace polish: navigation, tutor conversation and dashboard rhythm */
+.eduprep-canvas > div {
+  min-width: 0;
+}
+
+.eduprep-canvas aside {
+  background: var(--bg-surface);
+}
+
+.eduprep-canvas aside nav button {
+  min-height: 45px;
+  border-radius: 0.85rem;
+  font-weight: 600;
+  transition: background-color 160ms ease, color 160ms ease, transform 160ms ease;
+}
+
+.eduprep-canvas aside nav button[aria-current="page"] {
+  background-image: linear-gradient(110deg, rgba(37, 99, 235, 0.17), rgba(6, 182, 212, 0.10));
+  color: var(--text-accent);
+  box-shadow: inset 3px 0 0 #38bdf8;
+}
+
+.dark .eduprep-canvas aside nav button[aria-current="page"] {
+  background-image: linear-gradient(110deg, rgba(37, 99, 235, 0.26), rgba(6, 182, 212, 0.11));
+  color: #8beaff;
+  box-shadow: inset 3px 0 0 #38bdf8, 0 8px 20px -16px rgba(56, 189, 248, 0.9);
+}
+
+.eduprep-canvas aside nav button:not([aria-current="page"]):hover {
+  transform: translateX(2px);
+  background-color: var(--bg-surface-muted);
+}
+
+.eduprep-tutor-hero {
+  box-shadow: 0 22px 55px -30px rgba(37, 99, 235, 0.75);
+}
+
+.eduprep-tutor-chat {
+  border: 1px solid var(--border-subtle);
+  border-radius: 1.35rem;
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-md);
+}
+
+.eduprep-tutor-messages {
+  min-height: 300px;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(59, 130, 246, 0.045), transparent 55%),
+    var(--bg-surface);
+}
+
+.eduprep-tutor-messages > div > div {
+  border-radius: 1.15rem;
+}
+
+.eduprep-tutor-composer {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+}
+
+.eduprep-tutor-composer form,
+.eduprep-tutor-composer input {
+  min-width: 0;
+}
+
+.eduprep-tutor-page .eduprep-tutor-composer button[type="submit"] {
+  min-height: 44px;
+  border-radius: 0.9rem;
+}
+
+.eduprep-canvas main {
+  min-width: 0;
+}
+
+.eduprep-canvas main > div {
+  min-width: 0;
+}
+
+.eduprep-welcome h2 {
+  text-wrap: balance;
+  letter-spacing: -0.035em;
+}
+
+@media (max-width: 1023px) {
+  .eduprep-canvas aside[aria-label="More navigation options"] {
+    box-shadow: 24px 0 70px rgba(2, 8, 28, 0.34);
+  }
+}
+
+@media (max-width: 640px) {
+  .eduprep-tutor-chat {
+    min-height: 62vh;
+    border-radius: 1.1rem;
+  }
+
+  .eduprep-tutor-messages {
+    min-height: 260px;
+    padding: 1rem;
+  }
+
+  .eduprep-tutor-composer {
+    padding: 0.85rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .eduprep-canvas aside nav button {
+    transition: none;
+  }
+}
