@@ -8,7 +8,9 @@ This document records what the expansion branch actually implements. A roadmap i
 - Existing Firebase Authentication, Firestore, React, Express, Gemini, and PWA architecture is retained.
 - Admin role changes update the user role and admin membership marker in one Firestore batch.
 - Admins can assign a dedicated reviewer role. Reviewers see a restricted review-queue-only studio and can approve/publish or reject/draft pending questions; Firestore rules restrict reviewer updates to review-status fields and permit reviewer audit entries.
-- Teachers can create and view their own Grade 9–12 classes and publish assignments linked to those classes. Firestore rules restrict class and assignment reads to the owning teacher/admin and validate assignment creation against class ownership.
+- Teachers can create Grade 9–12 classes with secure 8-digit join codes and publish assignments linked to those classes.
+- Students can join a class with its code, view published assignments, and submit or revise work until it is graded. Firestore rules validate the invite, student identity, enrollment, and assignment publication.
+- Student submissions are private to the submitting student, the owning teacher, and admins.
 - The bootstrap administrator cannot be demoted through the current admin screen.
 - Admin JSON question imports are forced to pending review and draft.
 - Student Firestore question reads require both published and verified status.
@@ -49,7 +51,7 @@ The following remain roadmap work and must not be represented as shipped:
 - Full official curriculum chapter/topic coverage for every Grade 9–12 subject.
 - Advanced reviewer workflow (evidence attachments, review comments, multi-reviewer decisions, and reviewer analytics).
 - School and parent portals, enrollment, consent, and reporting.
-- Full teacher class/assignment lifecycle (student enrollment, student assignment inbox/submission, grading/feedback, class roster management, and edit/archive workflows).
+- Teacher grading/feedback UI and services, class roster management, assignment edit/archive workflows, and automated Firestore security tests.
 - Community moderation, real-time quiz battles, and privacy-safe national/regional leaderboards.
 - Voice tutor, Snap & Solve, document-grounded textbook assistant, career guidance, and certificates.
 - Firestore exam-session index deployment and production verification, retention/TTL policy, and concurrency testing remain required before release.
