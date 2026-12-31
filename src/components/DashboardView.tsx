@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import heroStudents from '../assets/images/hero_ethiopia_students_1798728250428.jpg';
 import {
   ArrowRight,
   Award,
@@ -262,6 +263,27 @@ export function DashboardView({
 
   return (
     <div className="space-y-6 animate-fade-up">
+      {/* Ethiopian student welcome banner */}
+      <section className="eduprep-welcome relative isolate flex min-h-[210px] items-end overflow-hidden rounded-3xl border border-cyan-300/20 p-5 shadow-xl sm:min-h-[250px] sm:p-8 lg:items-center">
+        <img src={heroStudents} alt="" className="absolute inset-0 -z-20 h-full w-full object-cover" />
+        <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#07163e]/95 via-[#092c72]/80 to-[#123c9b]/25" />
+        <div className="max-w-2xl">
+          <p className="mb-2 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-semibold tracking-wide text-cyan-100 backdrop-blur-sm">
+            ETHIOPIAN LEARNING, UNLIMITED POSSIBILITIES
+          </p>
+          <h2 className="text-2xl font-extrabold leading-tight text-white sm:text-4xl">
+            Welcome to <span className="text-cyan-300">EduPrep Ethiopia</span>
+          </h2>
+          <p className="mt-2 max-w-xl text-sm font-medium text-blue-50 sm:text-base">
+            Your smart learning partner for Grade 9–12. Study, practice, and prepare with confidence.
+          </p>
+          <div className="mt-4 flex flex-wrap gap-2 text-xs font-semibold text-white/95 sm:text-sm">
+            <span className="rounded-full bg-white/15 px-3 py-1.5">Learn</span>
+            <span className="rounded-full bg-white/15 px-3 py-1.5">Practice</span>
+            <span className="rounded-full bg-white/15 px-3 py-1.5">Excel</span>
+          </div>
+        </div>
+      </section>
       {/* Greeting header */}
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border-subtle)] pb-5">
         <div className="min-w-0">

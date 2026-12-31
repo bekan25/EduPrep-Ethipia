@@ -443,3 +443,74 @@ html.data-saver .glass-panel-hover:hover {
     scroll-behavior: auto !important;
   }
 }
+
+
+/* EthioEduPrep visual refresh — deep Ethiopian midnight blue */
+.dark {
+  --bg-canvas: #07122f;
+  --bg-surface: #101e49;
+  --bg-surface-muted: #172858;
+  --bg-surface-hover: #20366f;
+  --bg-elevated: #142653;
+  --border-subtle: rgba(117, 157, 255, 0.18);
+  --border-strong: rgba(132, 173, 255, 0.34);
+  --text-primary: #f7f9ff;
+  --text-secondary: #d6e2ff;
+  --text-muted: #a7b9e4;
+  --text-accent: #55dcff;
+  --text-accent-cyan: #65e8ff;
+  --primary-gradient: linear-gradient(115deg, #0788f9 0%, #3158f5 55%, #6b35e8 100%);
+  --primary-gradient-hover: linear-gradient(115deg, #159cff 0%, #4268ff 55%, #7b48f3 100%);
+  --shadow-sm: 0 8px 24px rgba(0, 7, 32, 0.22);
+  --shadow-md: 0 14px 34px rgba(0, 7, 32, 0.3);
+  --shadow-lg: 0 24px 60px rgba(0, 4, 24, 0.48);
+}
+
+.dark .glass-panel,
+.dark .glass-panel-hover,
+.dark .eduprep-card {
+  background: linear-gradient(145deg, rgba(22, 42, 91, 0.96), rgba(12, 27, 65, 0.98));
+  border-color: rgba(113, 157, 255, 0.2);
+  box-shadow: 0 12px 30px rgba(0, 5, 28, 0.2);
+}
+
+.dark .glass-panel-hover:hover {
+  border-color: rgba(61, 208, 255, 0.55);
+  box-shadow: 0 16px 38px rgba(0, 91, 190, 0.18);
+}
+
+.dark .btn-neu-secondary {
+  background: rgba(42, 65, 123, 0.55);
+  border-color: rgba(133, 169, 255, 0.22);
+  color: #eff5ff;
+}
+
+.dark .pill-glow-active {
+  color: #fff;
+  box-shadow: 0 8px 24px rgba(24, 116, 255, 0.3);
+}
+
+.eduprep-welcome {
+  isolation: isolate;
+  background: #0b2b72;
+}
+
+.eduprep-welcome img {
+  object-position: center 42%;
+}
+
+@media (max-width: 640px) {
+  .eduprep-welcome {
+    min-height: 230px;
+    border-radius: 1.25rem;
+  }
+  .eduprep-welcome img {
+    object-position: 34% center;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .eduprep-welcome {
+    animation: fadeUpIn 260ms var(--ease-standard) both;
+  }
+}
