@@ -1116,17 +1116,35 @@ export async function updateUserRoleAdmin(
   role: UserRole,
 ): Promise<void> {
   try {
-    await updateDoc(doc(db, 'users', targetUid), {
+    const targetRef = doc(db, 'users', targetUid);
+    const targetSnap = await getDoc(targetRef);
+    if (!targetSnap.exists()) {
+      throw new Error('Cannot update the role of a user that does not exist.');
+    }
+
+    const targetProfile = targetSnap.data() as UserProfile;
+    if (isBootstrapAdmin(targetProfile.email) && role !== 'admin') {
+      throw new Error('The bootstrap administrator cannot be demoted from this screen.');
+    }
+
+    // Keep the user role and the Firestore admin authorization marker in sync atomically.
+    const batch = writeBatch(db);
+    batch.update(targetRef, {
       role,
       updatedAt: serverTimestamp(),
     });
+    const adminRef = doc(db, 'admins', targetUid);
     if (role === 'admin') {
-      await setDoc(doc(db, 'admins', targetUid), {
+      batch.set(adminRef, {
         uid: targetUid,
         grantedBy: admin.uid,
         grantedAt: serverTimestamp(),
       });
+    } else {
+      batch.delete(adminRef);
     }
+    await batch.commit();
+
     await recordAuditLog(
       admin.uid,
       admin.role,
