@@ -506,7 +506,7 @@ app.post('/api/exams/session/:sessionId/submit', verifyFirebaseToken, (req: Auth
   res.json({ result: session.result, alreadySubmitted: false });
 });
 
-// AI Educational Assistant powered by OpenRouter (server-side only; API key never reaches the browser)
+// AI Educational Assistant powered by Google Gemini (server-side only; API key never reaches the browser)
 const tutorSchema = z.preprocess((input) => {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return input;
   const body = input as Record<string, unknown>;
@@ -563,116 +563,87 @@ const LANG_DIRECTIVES: Record<Language, string> = {
 type AIMessage = { role: 'system' | 'user' | 'assistant'; content: string };
 
 async function requestAI(messages: AIMessage[], maxCompletionTokens = 650): Promise<string> {
-  const apiKey = process.env.OPENROUTER_API_KEY;
-  if (!apiKey) throw new Error('OPENROUTER_NOT_CONFIGURED');
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) throw new Error('GEMINI_NOT_CONFIGURED');
 
-  // Prefer OpenRouter's free router so it can choose an available free model.
-  // If a specific model is configured, try it once, then let the free router choose.
-  const configuredModel = process.env.OPENROUTER_MODEL?.trim();
-  const models = configuredModel && configuredModel !== 'openrouter/free'
-    ? [configuredModel, 'openrouter/free']
-    : ['openrouter/free'];
+  const model = process.env.GEMINI_MODEL?.trim() || 'gemini-2.5-flash';
+  const systemInstruction = messages.find((message) => message.role === 'system')?.content;
+  const contents = messages
+    .filter((message) => message.role !== 'system')
+    .map((message) => ({
+      role: message.role === 'assistant' ? 'model' : 'user',
+      parts: [{ text: message.content }],
+    }));
 
-  let lastError = 'OPENROUTER_REQUEST_FAILED';
-  for (const model of [...new Set(models)]) {
-    try {
-      const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+  try {
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+      {
         method: 'POST',
         headers: {
-          Authorization: `Bearer ${apiKey}`,
+          'x-goog-api-key': apiKey,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          model,
-          messages,
-          temperature: 0.2,
-          max_tokens: maxCompletionTokens,
-          stream: false,
+          ...(systemInstruction ? { systemInstruction: { parts: [{ text: systemInstruction }] } } : {}),
+          contents,
+          generationConfig: {
+            temperature: 0.2,
+            maxOutputTokens: maxCompletionTokens,
+          },
         }),
-        signal: AbortSignal.timeout(30_000),
-      });
+        signal: AbortSignal.timeout(45_000),
+      },
+    );
 
-      const payload = (await response.json().catch(() => null)) as
-        | {
-            choices?: Array<{
-              message?: { content?: string | Array<{ type?: string; text?: string }> | null };
-              error?: { code?: string | number; message?: string };
-            }>;
-            error?: { code?: string | number; message?: string; metadata?: { error_type?: string; limit?: string } };
-          }
-        | null;
+    const payload = (await response.json().catch(() => null)) as
+      | {
+          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> }; finishReason?: string }>;
+          error?: { code?: number; message?: string; status?: string };
+        }
+      | null;
 
-      if (!response.ok || payload?.error || payload?.choices?.[0]?.error) {
-        const providerError = payload?.error || payload?.choices?.[0]?.error;
-        console.warn('OpenRouter model attempt failed:', {
-          model,
-          status: response.status,
-          code: providerError?.code ?? 'provider_error',
-        });
-        if (response.status === 401 || response.status === 403) throw new Error('OPENROUTER_AUTH_FAILED');
-        if (response.status === 402) throw new Error('OPENROUTER_PAYMENT_REQUIRED');
-        if (response.status === 429) {
-          const message = providerError?.message || '';
-          const errorType = providerError?.metadata?.error_type || '';
-          if (/free.*(daily|day)|daily.*free|free.model.*limit/i.test(message) ||
-              /free_model_daily_requests/i.test(errorType)) {
-            throw new Error('OPENROUTER_FREE_DAILY_LIMIT');
-          }
-          lastError = 'OPENROUTER_RATE_LIMITED';
-        } else lastError = 'OPENROUTER_REQUEST_FAILED';
-        continue;
-      }
-
-      const rawContent = payload?.choices?.[0]?.message?.content;
-      const answer = typeof rawContent === 'string'
-        ? rawContent.trim()
-        : Array.isArray(rawContent)
-          ? rawContent.map((part) => part?.text || '').join('\\n').trim()
-          : '';
-
-      if (answer) return answer;
-
-      console.warn('OpenRouter returned an empty completion; trying fallback model:', model);
-      lastError = 'OPENROUTER_EMPTY_RESPONSE';
-    } catch (error) {
-      if (error instanceof Error && ['OPENROUTER_AUTH_FAILED', 'OPENROUTER_PAYMENT_REQUIRED'].includes(error.message)) {
-        throw error;
-      }
-      lastError = error instanceof Error && error.name === 'TimeoutError'
-        ? 'OPENROUTER_TIMEOUT'
-        : error instanceof Error && error.message === 'OPENROUTER_RATE_LIMITED'
-          ? error.message
-          : 'OPENROUTER_REQUEST_FAILED';
-      console.warn('OpenRouter model attempt unavailable:', { model, code: lastError });
+    if (!response.ok || payload?.error) {
+      const providerCode = payload?.error?.status || payload?.error?.code || 'provider_error';
+      console.warn('Gemini request failed:', { model, status: response.status, code: providerCode });
+      if (response.status === 401 || response.status === 403) throw new Error('GEMINI_AUTH_FAILED');
+      if (response.status === 429) throw new Error('GEMINI_RATE_LIMITED');
+      if (response.status === 400) throw new Error('GEMINI_BAD_REQUEST');
+      throw new Error('GEMINI_REQUEST_FAILED');
     }
-  }
 
-  throw new Error(lastError);
+    const answer = (payload?.candidates?.[0]?.content?.parts || [])
+      .map((part) => part.text || '')
+      .join('\\n')
+      .trim();
+    if (!answer) throw new Error('GEMINI_EMPTY_RESPONSE');
+    return answer;
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith('GEMINI_')) throw error;
+    if (error instanceof Error && error.name === 'TimeoutError') throw new Error('GEMINI_TIMEOUT');
+    throw new Error('GEMINI_REQUEST_FAILED');
+  }
 }
 
 function aiErrorResponse(error: unknown, res: Response, feature: 'tutor' | 'summary') {
   const code = error instanceof Error ? error.message : '';
-  if (code === 'OPENROUTER_NOT_CONFIGURED') {
-    res.status(503).json({ error: 'AI is not configured yet. Add OPENROUTER_API_KEY to the Render preview environment.' });
+  if (code === 'GEMINI_NOT_CONFIGURED') {
+    res.status(503).json({ error: 'AI is not configured yet. Add GEMINI_API_KEY to the Render preview environment.' });
     return;
   }
-  if (code === 'OPENROUTER_AUTH_FAILED') {
-    res.status(503).json({ error: 'The OpenRouter API key was rejected. Check the OPENROUTER_API_KEY value in Render.' });
+  if (code === 'GEMINI_AUTH_FAILED') {
+    res.status(503).json({ error: 'The Google AI Studio API key was rejected. Check the GEMINI_API_KEY value in Render.' });
     return;
   }
-  if (code === 'OPENROUTER_PAYMENT_REQUIRED') {
-    res.status(503).json({ error: 'The selected OpenRouter model or account requires credits. Set OPENROUTER_MODEL to openrouter/free and check your account limits.' });
+  if (code === 'GEMINI_RATE_LIMITED') {
+    res.status(429).json({ error: 'Gemini is temporarily rate-limited. Please wait and try again.' });
     return;
   }
-  if (code === 'OPENROUTER_FREE_DAILY_LIMIT') {
-    res.status(429).json({ error: 'EduPrep AI free daily quota is exhausted. It will be available again after the OpenRouter daily limit resets. Please try again later.' });
+  if (code === 'GEMINI_BAD_REQUEST') {
+    res.status(400).json({ error: 'Gemini could not process this request. Please shorten the question and try again.' });
     return;
   }
-  if (code === 'OPENROUTER_RATE_LIMITED') {
-    res.status(429).json({ error: 'The selected free AI provider is temporarily busy. Please try again shortly.' });
-    return;
-  }
-  console.error(`OpenRouter ${feature} request failed:`, code || 'unknown error');
+  console.error(`Gemini ${feature} request failed:`, code || 'unknown error');
   res.status(502).json({
     error: feature === 'tutor'
       ? 'The AI tutor could not respond right now. Please try again in a moment.'
@@ -727,7 +698,7 @@ app.post('/api/ai/tutor', verifyFirebaseToken, async (req: AuthenticatedRequest,
 
   try {
     const reply = await requestAI(messages, 550);
-    res.json({ reply, language, provider: 'openrouter' });
+    res.json({ reply, language, provider: 'gemini' });
   } catch (error) {
     aiErrorResponse(error, res, 'tutor');
   }
@@ -771,7 +742,7 @@ app.post('/api/ai/summary', verifyFirebaseToken, async (req: AuthenticatedReques
         content: `Create a useful revision note for Grade 12 Subject: ${subject}; Topic: ${topic}. Include: (1) a short definition and core concepts, (2) key formulas or definitions with symbol meanings, (3) one worked example where appropriate, (4) common exam mistakes, and (5) three quick self-check questions with answers. Use clear headings and concise bullets.`,
       },
     ], 1200);
-    res.json({ summary, provider: 'openrouter' });
+    res.json({ summary, provider: 'gemini' });
   } catch (error) {
     aiErrorResponse(error, res, 'summary');
   }
