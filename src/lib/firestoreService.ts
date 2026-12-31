@@ -1114,11 +1114,13 @@ export async function fetchTeacherAssignments(teacherId: string): Promise<ClassA
 
 export async function joinClassWithCode(student: UserProfile, rawCode: string): Promise<ClassEnrollment> {
   const joinCode = rawCode.trim();
-  if (student.role !== 'student' || !/^\\d{8}$/.test(joinCode)) throw new Error('Enter a valid 8-digit class code.');
+  if (student.role !== 'student' || !/^\d{8}$/.test(joinCode)) throw new Error('Enter a valid 8-digit class code.');
   const inviteSnap = await getDoc(doc(db, 'classInvites', joinCode));
   if (!inviteSnap.exists() || inviteSnap.data().active !== true) throw new Error('This class code is invalid or inactive.');
   const invite = inviteSnap.data(); const id = sanitizeId(`${invite.classId}_${student.uid}`);
   const record: ClassEnrollment = { id, classId: invite.classId, studentId: student.uid, teacherId: invite.teacherId, joinCode, joinedAtMs: Date.now() };
+  const existing = await getDoc(doc(db, 'enrollments', id));
+  if (existing.exists()) return { id: existing.id, ...(existing.data() as Omit<ClassEnrollment, 'id'>) };
   await setDoc(doc(db, 'enrollments', id), record); return record;
 }
 export async function fetchStudentEnrollments(studentId: string): Promise<ClassEnrollment[]> {
