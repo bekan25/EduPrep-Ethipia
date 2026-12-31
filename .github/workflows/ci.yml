@@ -6,7 +6,7 @@ on:
       - feat/ethioeduprep-platform
   push:
     branches:
-      - feat/grade12-exam-coach
+      - feat/grade12-exam-coach\n      - feat/ask-your-textbook-pdf
 
 permissions:
   contents: read
