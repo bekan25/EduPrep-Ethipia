@@ -624,7 +624,7 @@ export default function App() {
                     className={`flex min-h-[44px] w-full items-center gap-3 rounded-[var(--radius-md)] px-3.5 text-sm transition-colors ${
                       active
                         ? 'pill-glow-active'
-                        : 'font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--text-primary)]'
+                        : item.id === 'tutor' ? 'border border-cyan-400/20 bg-cyan-400/5 font-semibold text-[var(--text-accent)] hover:bg-cyan-400/10' : 'font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--text-primary)]'
                     }`}
                   >
                     <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -708,7 +708,7 @@ export default function App() {
                     } ${
                       active
                         ? 'pill-glow-active'
-                        : 'font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--text-primary)]'
+                        : item.id === 'tutor' ? 'border border-cyan-400/20 bg-cyan-400/5 font-semibold text-[var(--text-accent)] hover:bg-cyan-400/10' : 'font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--text-primary)]'
                     }`}
                   >
                     <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
