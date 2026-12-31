@@ -67,3 +67,9 @@ Do not merge or deploy this branch until:
 - privacy, accessibility, and mobile/offline checks pass.
 
 Production deployment and merge remain owner-controlled.
+
+## Student impact direction
+
+- Added `docs/PRODUCT_VISION_ETHIOPIA.md` to define the student outcome, low-bandwidth/trilingual design principles, differentiated learning experiences, impact measures, delivery order, and release gates.
+- This is a product direction document; it does not mark the roadmap features as implemented.
+- Next engineering milestone remains the secure student classroom lifecycle: join-code enrollment, assignment inbox, submissions, teacher grading/feedback, and role-isolation tests.
