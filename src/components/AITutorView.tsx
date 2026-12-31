@@ -4,6 +4,7 @@ import type { TranslationStrings } from '../i18n/translations.ts';
 import { apiFetch } from '../lib/apiClient.ts';
 import type { Language, Subject } from '../shared/types.ts';
 import { LanguageSelector } from './LanguageSelector.tsx';
+import { FormattedAnswer } from './FormattedAnswer.tsx';
 import { Button, Card, ErrorBanner, Input, SectionHeader, Select } from './ui/index.ts';
 
 interface ChatMessage {
@@ -18,52 +19,6 @@ interface AITutorViewProps {
   subjects: Subject[];
   prefillPrompt?: { prompt: string; context: string; subject: string } | null;
   onClearPrefill?: () => void;
-}
-
-/** Safe lightweight markdown-like renderer (bold + bullet lines) without raw HTML injection. */
-function FormattedAnswer({ text }: { text: string }) {
-  const renderInline = (line: string) => {
-    const parts = line.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
-    return parts.map((part, idx) => {
-      if (part.startsWith('**') && part.endsWith('**')) {
-        return (
-          <strong key={idx} className="font-semibold text-[var(--text-primary)]">
-            {part.slice(2, -2)}
-          </strong>
-        );
-      }
-      if (part.startsWith('`') && part.endsWith('`')) {
-        return (
-          <code
-            key={idx}
-            className="rounded bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[13px] text-[var(--text-accent)]"
-          >
-            {part.slice(1, -1)}
-          </code>
-        );
-      }
-      return <span key={idx}>{part}</span>;
-    });
-  };
-
-  const lines = text.split('\n');
-  return (
-    <div className="space-y-1.5 text-sm leading-relaxed">
-      {lines.map((raw, i) => {
-        const line = raw.trim();
-        if (!line) return <div key={i} className="h-1.5" />;
-        if (/^[-*•]\s+/.test(line)) {
-          return (
-            <div key={i} className="flex gap-2 pl-1">
-              <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--text-accent)]" aria-hidden="true" />
-              <p className="flex-1">{renderInline(line.replace(/^[-*•]\s+/, ''))}</p>
-            </div>
-          );
-        }
-        return <p key={i}>{renderInline(line)}</p>;
-      })}
-    </div>
-  );
 }
 
 export function AITutorView({
