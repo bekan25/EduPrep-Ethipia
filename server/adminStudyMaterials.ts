@@ -3,7 +3,7 @@ import express, { type Express, type Response } from 'express';
 import { cert, getApps, initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
-import type { AuthenticatedRequest } from './authMiddleware.ts';
+import { verifyFirebaseToken, type AuthenticatedRequest } from './authMiddleware.ts';
 import { firestoreDatabaseId, projectId } from './authMiddleware.ts';
 
 const BOOTSTRAP_ADMIN_EMAIL = 'derejesolomon363@gmail.com';
@@ -76,6 +76,7 @@ export function registerAdminMaterialRoutes(app: Express) {
 
   app.post(
     '/api/admin/study-materials',
+    verifyFirebaseToken,
     (req, res, next) => {
       if (req.headers['content-type'] !== 'application/pdf') {
         res.status(415).json({ error: 'Only PDF documents are accepted in this upload form.' });
