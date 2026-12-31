@@ -225,11 +225,10 @@ function parseQuestionPack(rawJson: string): ParsedPackResult {
       explanationAm,
       approvedLanguages,
       sourceLabel,
-      verificationStatus:
-        obj.verificationStatus === 'pending' || obj.verificationStatus === 'rejected'
-          ? obj.verificationStatus
-          : 'verified',
-      publicationStatus: obj.publicationStatus === 'draft' ? 'draft' : 'published',
+      // Imported JSON is untrusted content. It must be reviewed before publication.
+      // Never let an uploaded pack self-assert verified or published status.
+      verificationStatus: 'pending',
+      publicationStatus: 'draft',
     });
   });
 
@@ -658,6 +657,7 @@ export function AdminConsoleView({
                     >
                       <option value="student" className="bg-white text-slate-900 dark:bg-[#0B1224] dark:text-[#F8FAFC]">student</option>
                       <option value="teacher" className="bg-white text-slate-900 dark:bg-[#0B1224] dark:text-[#F8FAFC]">teacher</option>
+                       <option value="reviewer" className="bg-white text-slate-900 dark:bg-[#0B1224] dark:text-[#F8FAFC]">reviewer</option>
                       <option value="admin" className="bg-white text-slate-900 dark:bg-[#0B1224] dark:text-[#F8FAFC]">admin</option>
                     </select>
                   </td>

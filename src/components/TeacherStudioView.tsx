@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { CheckCircle2, Plus } from 'lucide-react';
+import { TeacherClassroomPanel } from './TeacherClassroomPanel.tsx';
 import type { TranslationStrings } from '../i18n/translations.ts';
 import type {
   Difficulty,
@@ -33,7 +34,7 @@ export function TeacherStudioView({
   onCreateLesson,
   onReviewQuestion,
 }: TeacherStudioViewProps) {
-  const [tab, setTab] = useState<'question' | 'lesson' | 'queue'>('question');
+  const [tab, setTab] = useState<'question' | 'lesson' | 'queue' | 'classroom'>(profile.role === 'reviewer' ? 'queue' : 'question');
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -64,13 +65,13 @@ export function TeacherStudioView({
   const [lessonSummaryEn, setLessonSummaryEn] = useState('');
   const [lessonFormulas, setLessonFormulas] = useState('');
 
-  const isStaff = profile.role === 'teacher' || profile.role === 'admin';
+  const isStaff = profile.role === 'teacher' || profile.role === 'reviewer' || profile.role === 'admin';
   if (!isStaff) {
     return (
       <div className="glass-panel rounded-2xl p-8 animate-fade-up">
         <h1 className="text-xl font-bold text-slate-950 dark:text-[#F8FAFC]">{t.teacher.title}</h1>
         <p className="mt-2 text-sm text-slate-600 dark:text-[#94A3B8]">
-          This studio is restricted to approved Teachers and Administrators. Contact an administrator to request content creator access.
+          This studio is restricted to approved Teachers, Reviewers, and Administrators. Contact an administrator to request content creator access.
         </p>
       </div>
     );
@@ -168,12 +169,12 @@ export function TeacherStudioView({
     }
   };
 
-  const handleReview = async (id: string) => {
+  const handleReview = async (id: string, decision: 'verified' | 'rejected') => {
     setErrorMsg(null);
     setStatusMsg(null);
     try {
-      await onReviewQuestion(id, 'verified', 'published');
-      setStatusMsg('Question verified and published.');
+      await onReviewQuestion(id, decision, decision === 'verified' ? 'published' : 'draft');
+      setStatusMsg(decision === 'verified' ? 'Question verified and published.' : 'Question rejected and returned to draft.');
     } catch {
       setErrorMsg('Could not update question verification status.');
     }
@@ -192,7 +193,7 @@ export function TeacherStudioView({
         </div>
 
         <div className="neu-well inline-flex items-center gap-1 rounded-xl p-1">
-          {(['question', 'lesson', 'queue'] as const).map((k) => (
+          {(profile.role === 'reviewer' ? (['queue'] as const) : (['question', 'lesson', 'classroom', 'queue'] as const)).map((k) => (
             <button
               key={k}
               type="button"
@@ -210,7 +211,9 @@ export function TeacherStudioView({
                 ? t.teacher.createQuestion
                 : k === 'lesson'
                   ? t.teacher.createLesson
-                  : t.teacher.reviewQueue}
+                  : k === 'classroom'
+                    ? 'Classes & Assignments'
+                    : t.teacher.reviewQueue}
             </button>
           ))}
         </div>
@@ -227,6 +230,8 @@ export function TeacherStudioView({
           {errorMsg}
         </p>
       )}
+
+      {tab === 'classroom' && <TeacherClassroomPanel profile={profile} subjects={subjects} />}
 
       {tab === 'question' && (
         <form
@@ -381,7 +386,7 @@ export function TeacherStudioView({
                 <th className="px-4 py-3.5">Subject</th>
                 <th className="px-4 py-3.5">Prompt</th>
                 <th className="px-4 py-3.5">Status</th>
-                {profile.role === 'admin' && <th className="px-4 py-3.5 text-right">Action</th>}
+                {(profile.role === 'admin' || profile.role === 'reviewer') && <th className="px-4 py-3.5 text-right">Review</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200/70 dark:divide-white/[0.07]">
@@ -393,16 +398,25 @@ export function TeacherStudioView({
                   <td className="px-4 py-3 text-xs capitalize text-slate-500 dark:text-[#94A3B8]">
                     {q.verificationStatus} · {q.publicationStatus}
                   </td>
-                  {profile.role === 'admin' && (
+                  {(profile.role === 'admin' || profile.role === 'reviewer') && (
                     <td className="px-4 py-3 text-right">
-                      {q.authorId !== 'system-seed' && (
-                        <button
-                          type="button"
-                          onClick={() => void handleReview(q.id)}
-                          className="text-xs font-semibold text-emerald-700 hover:underline dark:text-[#34D399]"
-                        >
-                          Verify &amp; publish
-                        </button>
+                      {q.authorId !== 'system-seed' && q.verificationStatus === 'pending' && (
+                        <div className="flex justify-end gap-3">
+                          <button
+                            type="button"
+                            onClick={() => void handleReview(q.id, 'verified')}
+                            className="text-xs font-semibold text-emerald-700 hover:underline dark:text-[#34D399]"
+                          >
+                            Verify &amp; publish
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleReview(q.id, 'rejected')}
+                            className="text-xs font-semibold text-rose-700 hover:underline dark:text-rose-300"
+                          >
+                            Reject
+                          </button>
+                        </div>
                       )}
                     </td>
                   )}

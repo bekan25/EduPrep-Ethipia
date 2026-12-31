@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import type { TranslationStrings } from '../i18n/translations.ts';
 import { apiFetch } from '../lib/apiClient.ts';
+import { flushOfflineExamSaves, queueOfflineExamSave } from '../lib/offlineExamSync.ts';
 import {
   getOfflinePacks,
   removeOfflinePack,
@@ -73,7 +74,7 @@ function formatTimer(seconds: number): string {
 }
 
 export function ExamCenterView({
-  profile: _profile,
+  profile,
   lang,
   t,
   onExamCompleted,
@@ -197,9 +198,21 @@ export function ExamCenterView({
           setRemainingSeconds(data.remainingSeconds);
         }
       } else {
+        await queueOfflineExamSave({
+          sessionId: sess.sessionId,
+          answers: { ...answersRef.current },
+          flaggedIds: [...flaggedRef.current],
+          updatedAtMs: Date.now(),
+        });
         setSaveState('error');
       }
     } catch {
+      await queueOfflineExamSave({
+        sessionId: sess.sessionId,
+        answers: { ...answersRef.current },
+        flaggedIds: [...flaggedRef.current],
+        updatedAtMs: Date.now(),
+      });
       setSaveState('error');
     }
   }, []);
@@ -272,6 +285,13 @@ export function ExamCenterView({
 
   useEffect(() => {
     const onOnline = () => {
+      void flushOfflineExamSaves(async (pending) => {
+        const response = await apiFetch(`/api/exams/session/${pending.sessionId}/save`, {
+          method: 'POST',
+          body: JSON.stringify({ answers: pending.answers, flaggedIds: pending.flaggedIds }),
+        });
+        return response.ok || response.status === 404 || response.status === 409;
+      });
       if (session) {
         void persistToServer(session);
       } else if (result && cloudSaveState === 'error') {
@@ -308,6 +328,8 @@ export function ExamCenterView({
         method: 'POST',
         body: JSON.stringify({
           examId: exam.id,
+          gradeLevel: profile.gradeLevel ?? 12,
+          stream: profile.stream,
           markingScheme,
           randomize: true,
           language: lang,

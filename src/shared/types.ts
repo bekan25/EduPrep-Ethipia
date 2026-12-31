@@ -1,5 +1,5 @@
 export type Language = 'om' | 'am' | 'en';
-export type UserRole = 'student' | 'teacher' | 'admin';
+export type UserRole = 'student' | 'teacher' | 'reviewer' | 'admin';
 export type GradeLevel = 9 | 10 | 11 | 12;
 export type StudyStream = 'natural' | 'social';
 export type SubjectStream = 'natural' | 'social' | 'common' | 'general';
@@ -77,6 +77,37 @@ export interface Subject {
   active: boolean;
 }
 
+export interface TeacherClass {
+  id: string;
+  teacherId: string;
+  title: string;
+  gradeLevel: GradeLevel;
+  stream: StudyStream;
+  subjectId: string;
+  createdAtMs: number;
+  updatedAtMs: number;
+  joinCode?: string;
+}
+
+export interface ClassAssignment {
+  id: string;
+  classId: string;
+  teacherId: string;
+  title: string;
+  instructions: string;
+  dueAtMs: number;
+  createdAtMs: number;
+  published: boolean;
+}
+
+export interface ClassEnrollment {
+  id: string; classId: string; studentId: string; teacherId: string; joinCode: string; joinedAtMs: number;
+}
+export interface AssignmentSubmission {
+  id: string; assignmentId: string; classId: string; teacherId: string; studentId: string;
+  responseText: string; submittedAtMs: number; status: 'submitted' | 'graded';
+  grade?: number; feedback?: string; gradedAtMs?: number;
+}
 export interface Lesson {
   id: string;
   subjectId: string;

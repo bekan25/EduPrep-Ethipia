@@ -12,10 +12,12 @@ import {
 import {
   getActiveExamSessionForUser,
   getExamSession,
-  loadExamSessions,
   persistExamSession,
   type ServerExamSession,
 } from './server/examStore.ts';
+import { loadPublishedExamQuestions } from './server/questionRepository.ts';
+import { loadUserTopicEvidence } from './server/adaptiveRepository.ts';
+import { buildAdaptiveStudyPlan, calculateTopicMastery, estimateReadiness } from './src/shared/adaptiveLearning.ts';
 import { EXAM_CATALOG, SAMPLE_QUESTIONS } from './src/shared/curriculum.ts';
 import type {
   ExamResultPayload,
@@ -58,8 +60,6 @@ function checkRateLimit(key: string, limit: number, windowMs: number): boolean {
   return true;
 }
 
-// Load persisted CBT exam sessions from disk on startup
-loadExamSessions();
 
 function shuffleArray<T>(items: T[]): T[] {
   const copy = [...items];
@@ -223,9 +223,9 @@ function serializePublicSession(session: ServerExamSession) {
 }
 
 // Restore authenticated user's active unsubmitted exam session after refresh or server restart
-app.get('/api/exams/active', verifyFirebaseToken, (req: AuthenticatedRequest, res: Response) => {
+app.get('/api/exams/active', verifyFirebaseToken, async (req: AuthenticatedRequest, res: Response) => {
   const uid = req.auth!.uid;
-  const active = getActiveExamSessionForUser(uid);
+  const active = await getActiveExamSessionForUser(uid);
   if (!active) {
     res.json({ session: null });
     return;
@@ -233,10 +233,10 @@ app.get('/api/exams/active', verifyFirebaseToken, (req: AuthenticatedRequest, re
   res.json({ session: serializePublicSession(active) });
 });
 
-app.get('/api/exams/session/:sessionId', verifyFirebaseToken, (req: AuthenticatedRequest, res: Response) => {
+app.get('/api/exams/session/:sessionId', verifyFirebaseToken, async (req: AuthenticatedRequest, res: Response) => {
   const uid = req.auth!.uid;
   const sessionId = String(req.params.sessionId || '');
-  const session = getExamSession(sessionId);
+  const session = await getExamSession(sessionId);
   if (!session) {
     res.status(404).json({ error: 'Exam session not found.' });
     return;
@@ -254,14 +254,16 @@ app.get('/api/exams/session/:sessionId', verifyFirebaseToken, (req: Authenticate
 
 const startExamSchema = z.object({
   examId: z.string().min(1).max(120),
+  gradeLevel: z.union([z.literal(9), z.literal(10), z.literal(11), z.literal(12)]).default(12),
+  stream: z.enum(['natural', 'social']).default('natural'),
   markingScheme: z.enum(['standard', 'negative_marking']).default('standard'),
   randomize: z.boolean().default(true),
   language: z.enum(['om', 'am', 'en']).default('en'),
 });
 
-app.post('/api/exams/start', verifyFirebaseToken, (req: AuthenticatedRequest, res: Response) => {
+app.post('/api/exams/start', verifyFirebaseToken, async (req: AuthenticatedRequest, res: Response) => {
   const uid = req.auth!.uid;
-  if (!checkRateLimit(`start:${uid}`, 30, 60_000)) {
+  if (!checkRateLimit(`start:${uid}`, 20, 60_000)) {
     res.status(429).json({ error: 'Too many exam requests. Please wait a moment.' });
     return;
   }
@@ -272,37 +274,46 @@ app.post('/api/exams/start', verifyFirebaseToken, (req: AuthenticatedRequest, re
     return;
   }
 
-  const { examId, markingScheme, randomize, language } = parsed.data;
+  const { examId, gradeLevel, stream, markingScheme, randomize, language } = parsed.data;
   const catalogItem = EXAM_CATALOG.find((e) => e.id === examId);
   if (!catalogItem) {
     res.status(404).json({ error: 'Examination not found.' });
     return;
   }
+  if (catalogItem.stream !== 'common' && catalogItem.stream !== stream) {
+    res.status(400).json({ error: 'This examination is not available for the selected learning stream.' });
+    return;
+  }
 
-  let pool: QuestionItem[] = [...SAMPLE_QUESTIONS];
-  if (examId === 'exam-esslce-full') {
-    pool = [...SAMPLE_QUESTIONS];
-  } else if (examId === 'exam-full-natural') {
-    pool = SAMPLE_QUESTIONS.filter((q) =>
-      ['math', 'physics', 'chemistry', 'biology', 'english', 'aptitude'].includes(q.subjectId),
-    );
-  } else if (examId === 'exam-social-mock') {
-    pool = SAMPLE_QUESTIONS.filter((q) =>
-      ['history', 'geography', 'economics', 'english', 'aptitude'].includes(q.subjectId),
-    );
-  } else if (examId === 'exam-quick-multilingual') {
-    pool = SAMPLE_QUESTIONS.filter(
-      (q) =>
-        q.approvedLanguages.includes('om') &&
-        q.approvedLanguages.includes('am') &&
-        q.approvedLanguages.includes('en'),
-    );
-  } else if (catalogItem.subjectId !== 'all') {
-    pool = SAMPLE_QUESTIONS.filter((q) => q.subjectId === catalogItem.subjectId);
+  let pool: QuestionItem[];
+  try {
+    pool = await loadPublishedExamQuestions({
+      examId,
+      gradeLevel,
+      stream,
+      subjectId: catalogItem.subjectId,
+      questionCount: catalogItem.questionCount,
+      requireAllLanguages: examId === 'exam-quick-multilingual',
+    });
+  } catch (error) {
+    console.error('Firestore exam question load failed:', error);
+    res.status(503).json({
+      error: 'The trusted question bank is temporarily unavailable. Please try again later.',
+      code: 'QUESTION_BANK_UNAVAILABLE',
+    });
+    return;
+  }
+
+  if (pool.length === 0) {
+    res.status(409).json({
+      error: `No approved and published questions are currently available for Grade ${gradeLevel} in this examination. Please choose another exam or ask an administrator to publish reviewed questions.`,
+      code: 'NO_PUBLISHED_QUESTIONS',
+    });
+    return;
   }
 
   const ordered = randomize ? shuffleArray(pool) : pool;
-  const selected = ordered.slice(0, Math.min(catalogItem.questionCount, ordered.length));
+  const selected = ordered.slice(0, catalogItem.questionCount);
   const now = Date.now();
   const sessionId = crypto.randomUUID();
   const localizedTitle =
@@ -330,7 +341,7 @@ app.post('/api/exams/start', verifyFirebaseToken, (req: AuthenticatedRequest, re
     submitted: false,
   };
 
-  persistExamSession(session);
+  await persistExamSession(session);
   res.json(serializePublicSession(session));
 });
 
@@ -341,7 +352,7 @@ const microQuizSchema = z.object({
 });
 
 // 10-Minute Micro-Quiz Generator targeting the student's weakest topic
-app.post('/api/exams/micro-quiz', verifyFirebaseToken, (req: AuthenticatedRequest, res: Response) => {
+app.post('/api/exams/micro-quiz', verifyFirebaseToken, async (req: AuthenticatedRequest, res: Response) => {
   const uid = req.auth!.uid;
   if (!checkRateLimit(`micro:${uid}`, 30, 60_000)) {
     res.status(429).json({ error: 'Too many quiz requests. Please wait a moment.' });
@@ -408,7 +419,7 @@ app.post('/api/exams/micro-quiz', verifyFirebaseToken, (req: AuthenticatedReques
     submitted: false,
   };
 
-  persistExamSession(session);
+  await persistExamSession(session);
   res.json(serializePublicSession(session));
 });
 
@@ -417,10 +428,10 @@ const saveAnswerSchema = z.object({
   flaggedIds: z.array(z.string().max(128)).max(250).default([]),
 });
 
-app.post('/api/exams/session/:sessionId/save', verifyFirebaseToken, (req: AuthenticatedRequest, res: Response) => {
+app.post('/api/exams/session/:sessionId/save', verifyFirebaseToken, async (req: AuthenticatedRequest, res: Response) => {
   const uid = req.auth!.uid;
   const sessionId = String(req.params.sessionId || '');
-  const session = getExamSession(sessionId);
+  const session = await getExamSession(sessionId);
   if (!session) {
     res.status(404).json({ error: 'Exam session not found or expired.' });
     return;
@@ -455,7 +466,7 @@ app.post('/api/exams/session/:sessionId/save', verifyFirebaseToken, (req: Authen
     }
   }
   session.flaggedIds = new Set(parsed.data.flaggedIds.filter((id) => validQuestionIds.has(id)));
-  persistExamSession(session);
+  await persistExamSession(session);
 
   res.json({
     saved: true,
@@ -470,10 +481,10 @@ const submitExamSchema = z.object({
   answers: z.record(z.string().max(128), z.string().max(200)).optional(),
 });
 
-app.post('/api/exams/session/:sessionId/submit', verifyFirebaseToken, (req: AuthenticatedRequest, res: Response) => {
+app.post('/api/exams/session/:sessionId/submit', verifyFirebaseToken, async (req: AuthenticatedRequest, res: Response) => {
   const uid = req.auth!.uid;
   const sessionId = String(req.params.sessionId || '');
-  const session = getExamSession(sessionId);
+  const session = await getExamSession(sessionId);
   if (!session) {
     res.status(404).json({ error: 'Exam session not found.' });
     return;
@@ -509,8 +520,32 @@ app.post('/api/exams/session/:sessionId/submit', verifyFirebaseToken, (req: Auth
 
   session.submitted = true;
   session.result = buildResult(session, parsed.data.language);
-  persistExamSession(session);
+  await persistExamSession(session);
   res.json({ result: session.result, alreadySubmitted: false });
+});
+
+
+// Explainable adaptive-learning recommendations derived from the authenticated student's saved exam attempts.
+app.get('/api/learning/recommendations', verifyFirebaseToken, async (req: AuthenticatedRequest, res: Response) => {
+  const uid = req.auth!.uid;
+  if (!checkRateLimit(`learning:${uid}`, 30, 60_000)) {
+    res.status(429).json({ error: 'Too many learning recommendation requests. Please try again shortly.' });
+    return;
+  }
+  try {
+    const evidence = await loadUserTopicEvidence(uid);
+    const mastery = calculateTopicMastery(evidence);
+    res.json({
+      mastery,
+      tasks: buildAdaptiveStudyPlan(mastery),
+      readiness: estimateReadiness(mastery),
+      generatedAt: new Date().toISOString(),
+      note: 'Readiness is an estimate from recorded practice evidence, not a guaranteed examination score.',
+    });
+  } catch (error) {
+    console.error('Adaptive learning data load failed:', error);
+    res.status(503).json({ error: 'Personalized recommendations are temporarily unavailable.' });
+  }
 });
 
 // AI Educational Assistant (Gemini Interactions API — strictly server-side)
@@ -558,7 +593,7 @@ app.post('/api/ai/tutor', verifyFirebaseToken, async (req: AuthenticatedRequest,
 
   const { prompt, language, subject, questionContext, history } = parsed.data;
   const systemInstruction = [
-    'You are the EduPrep Ethiopia Grade 12 Academic Tutor preparing students for university entrance examinations.',
+    'You are the EduPrep Ethiopia academic tutor supporting Ethiopian students in Grades 9–12.',
     LANG_DIRECTIVES[language],
     'Provide structured, step-by-step explanations for Mathematics, Physics, Chemistry, Biology, English, Aptitude, History, Geography, and Economics.',
     'Honesty rule: Never fabricate official Ethiopian Ministry of Education exam questions, pass marks, exam dates, or citations. If uncertain about an official policy fact, say so clearly.',
@@ -626,7 +661,7 @@ app.post('/api/ai/summary', verifyFirebaseToken, async (req: AuthenticatedReques
   try {
     const interaction = await ai.interactions.create({
       model: 'gemini-helium',
-      input: `Create a concise Grade 12 revision summary for Subject: ${subject}, Topic: ${topic}. Include: 1) Core concepts (3-5 bullets), 2) Key formulas or definitions, 3) Two common exam mistakes to avoid, and 4) One self-check question with solution.`,
+      input: `Create a concise revision summary for an Ethiopian student in Grades 9–12 for Subject: ${subject}, Topic: ${topic}. Include: 1) Core concepts (3-5 bullets), 2) Key formulas or definitions, 3) Two common exam mistakes to avoid, and 4) One self-check question with solution.`,
       system_instruction: `You are an EduPrep Ethiopia academic educator. ${LANG_DIRECTIVES[language]} Do not fabricate official government exam claims.`,
       generation_config: { thinking_level: 'low' },
       store: false,

@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react';
+import { StudentAssignmentsPanel } from './StudentAssignmentsPanel.tsx';
+
 import {
   ArrowRight,
   Award,
@@ -681,6 +683,8 @@ export function DashboardView({
           )}
         </Card>
       </div>
+
+      {profile.role === 'student' && <StudentAssignmentsPanel profile={profile} />}
 
       {/* Recent Exam Attempts */}
       <Card padding="none" className="overflow-hidden">

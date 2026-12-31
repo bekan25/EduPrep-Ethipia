@@ -24,6 +24,9 @@ import {
 import {
   ADMIN_BOOTSTRAP_EMAIL,
   type AuditLogEntry,
+  type ClassAssignment,
+  type ClassEnrollment,
+  type AssignmentSubmission,
   type BookmarkItem,
   type ExamAttemptRecord,
   type ExamResultPayload,
@@ -38,11 +41,13 @@ import {
   type ResourceItem,
   type StudyPlanItem,
   type StudyStream,
+  type TeacherClass,
   type Subject,
   type UserProfile,
   type UserRole,
 } from '../shared/types.ts';
 import { db, handleFirestoreError, OperationType } from './firebase.ts';
+import { isValidClassJoinCode, validateAssignmentGrade, validateAssignmentResponse } from '../shared/classroom.ts';
 
 export function isBootstrapAdmin(email?: string | null): boolean {
   return Boolean(email && email.toLowerCase() === ADMIN_BOOTSTRAP_EMAIL.toLowerCase());
@@ -537,6 +542,7 @@ export async function fetchQuestions(isStaff = false): Promise<QuestionItem[]> {
       : query(
           collection(db, 'questions'),
           where('publicationStatus', '==', 'published'),
+          where('verificationStatus', '==', 'verified'),
           limit(300),
         );
     const snap = await getDocs(q);
@@ -572,6 +578,7 @@ export async function fetchQuestionsByGrade(
           collection(db, 'questions'),
           where('gradeLevel', '==', grade),
           where('publicationStatus', '==', 'published'),
+          where('verificationStatus', '==', 'verified'),
           limit(200),
         );
     const snap = await getDocs(q);
@@ -606,6 +613,7 @@ export async function fetchQuestionsByGradeAndSubject(
           where('gradeLevel', '==', grade),
           where('subjectId', '==', subjectId),
           where('publicationStatus', '==', 'published'),
+          where('verificationStatus', '==', 'verified'),
           limit(100),
         );
     const snap = await getDocs(q);
@@ -1049,6 +1057,111 @@ export async function bulkUploadQuestionsToFirestore(
   }
 }
 
+export async function createTeacherClass(
+  actor: UserProfile,
+  payload: Omit<TeacherClass, 'id' | 'teacherId' | 'createdAtMs' | 'updatedAtMs'>,
+): Promise<TeacherClass> {
+  const now = Date.now();
+  const id = sanitizeId(`class-${actor.uid.slice(0, 12)}-${now}`);
+  const record: TeacherClass = { id, teacherId: actor.uid, ...payload, createdAtMs: now, updatedAtMs: now };
+  const codeBuffer = new Uint32Array(1);
+  crypto.getRandomValues(codeBuffer);
+  const joinCode = String(10000000 + (codeBuffer[0] % 90000000));
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'classes', id), { ...record, joinCode });
+    batch.set(doc(db, 'classInvites', joinCode), { classId: id, teacherId: actor.uid, active: true, createdAtMs: now });
+    await batch.commit();
+    await recordAuditLog(actor.uid, actor.role, 'CREATE_CLASS', 'class', id, `Created class: ${payload.title}.`);
+    return { ...record, joinCode } as TeacherClass;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `classes/${id}`);
+  }
+}
+
+export async function fetchTeacherClasses(teacherId: string): Promise<TeacherClass[]> {
+  try {
+    const snap = await getDocs(query(collection(db, 'classes'), where('teacherId', '==', teacherId), limit(100)));
+    return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<TeacherClass, 'id'>) }));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'classes');
+  }
+}
+
+export async function createClassAssignment(
+  actor: UserProfile,
+  payload: Omit<ClassAssignment, 'id' | 'teacherId' | 'createdAtMs'>,
+): Promise<ClassAssignment> {
+  const now = Date.now();
+  const id = sanitizeId(`assignment-${payload.classId.slice(0, 20)}-${now}`);
+  const record: ClassAssignment = { id, teacherId: actor.uid, ...payload, createdAtMs: now };
+  try {
+    await setDoc(doc(db, 'assignments', id), record);
+    await recordAuditLog(actor.uid, actor.role, 'CREATE_ASSIGNMENT', 'assignment', id, `Created assignment: ${payload.title}.`);
+    return record;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `assignments/${id}`);
+  }
+}
+
+export async function fetchTeacherAssignments(teacherId: string): Promise<ClassAssignment[]> {
+  try {
+    const snap = await getDocs(query(collection(db, 'assignments'), where('teacherId', '==', teacherId), limit(200)));
+    return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ClassAssignment, 'id'>) }));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'assignments');
+  }
+}
+
+export async function joinClassWithCode(student: UserProfile, rawCode: string): Promise<ClassEnrollment> {
+  const joinCode = rawCode.trim();
+  if (student.role !== 'student' || !isValidClassJoinCode(joinCode)) throw new Error('Enter a valid 8-digit class code.');
+  const inviteSnap = await getDoc(doc(db, 'classInvites', joinCode));
+  if (!inviteSnap.exists() || inviteSnap.data().active !== true) throw new Error('This class code is invalid or inactive.');
+  const invite = inviteSnap.data(); const id = sanitizeId(`${invite.classId}_${student.uid}`);
+  const record: ClassEnrollment = { id, classId: invite.classId, studentId: student.uid, teacherId: invite.teacherId, joinCode, joinedAtMs: Date.now() };
+  const existing = await getDoc(doc(db, 'enrollments', id));
+  if (existing.exists()) return { id: existing.id, ...(existing.data() as Omit<ClassEnrollment, 'id'>) };
+  await setDoc(doc(db, 'enrollments', id), record); return record;
+}
+export async function fetchStudentEnrollments(studentId: string): Promise<ClassEnrollment[]> {
+  const snap = await getDocs(query(collection(db, 'enrollments'), where('studentId', '==', studentId), limit(100)));
+  return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ClassEnrollment, 'id'>) }));
+}
+export async function fetchEnrolledClassAssignments(classIds: string[]): Promise<ClassAssignment[]> {
+  const groups = await Promise.all([...new Set(classIds)].slice(0, 30).map(async (classId) => {
+    const snap = await getDocs(query(collection(db, 'assignments'), where('classId', '==', classId), where('published', '==', true), limit(100)));
+    return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ClassAssignment, 'id'>) }));
+  })); return groups.flat().sort((a, b) => b.createdAtMs - a.createdAtMs);
+}
+export async function fetchStudentSubmissions(studentId: string): Promise<AssignmentSubmission[]> {
+  const snap = await getDocs(query(collection(db, 'assignmentSubmissions'), where('studentId', '==', studentId), limit(200)));
+  return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<AssignmentSubmission, 'id'>) }));
+}
+export async function submitClassAssignment(student: UserProfile, assignment: ClassAssignment, responseText: string): Promise<AssignmentSubmission> {
+  if (student.role !== 'student') throw new Error('Only students can submit class assignments.');
+  const response = validateAssignmentResponse(responseText);
+  const id = sanitizeId(`${assignment.id}_${student.uid}`); const old = await getDoc(doc(db, 'assignmentSubmissions', id));
+  if (old.exists() && old.data().status === 'graded') throw new Error('A graded submission is locked.');
+  const record: AssignmentSubmission = { id, assignmentId: assignment.id, classId: assignment.classId, teacherId: assignment.teacherId, studentId: student.uid, responseText: response, submittedAtMs: Date.now(), status: 'submitted' };
+  await setDoc(doc(db, 'assignmentSubmissions', id), record); return record;
+}
+export async function fetchTeacherEnrollments(teacherId: string): Promise<ClassEnrollment[]> {
+  const snap = await getDocs(query(collection(db, 'enrollments'), where('teacherId', '==', teacherId), limit(500)));
+  return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ClassEnrollment, 'id'>) }));
+}
+
+export async function fetchTeacherSubmissions(teacherId: string): Promise<AssignmentSubmission[]> {
+  const snap = await getDocs(query(collection(db, 'assignmentSubmissions'), where('teacherId', '==', teacherId), limit(200)));
+  return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<AssignmentSubmission, 'id'>) }));
+}
+
+export async function gradeAssignmentSubmission(actor: UserProfile, submissionId: string, grade: number, feedback: string): Promise<void> {
+  if (!['teacher', 'admin'].includes(actor.role)) throw new Error('Only teachers can grade submissions.');
+  const validated = validateAssignmentGrade(grade, feedback);
+  await updateDoc(doc(db, 'assignmentSubmissions', submissionId), { status: 'graded', ...validated, gradedAtMs: Date.now() });
+}
+
 export async function createLessonItem(
   actor: UserProfile,
   payload: Omit<Lesson, 'id' | 'authorId'>,
@@ -1116,17 +1229,35 @@ export async function updateUserRoleAdmin(
   role: UserRole,
 ): Promise<void> {
   try {
-    await updateDoc(doc(db, 'users', targetUid), {
+    const targetRef = doc(db, 'users', targetUid);
+    const targetSnap = await getDoc(targetRef);
+    if (!targetSnap.exists()) {
+      throw new Error('Cannot update the role of a user that does not exist.');
+    }
+
+    const targetProfile = targetSnap.data() as UserProfile;
+    if (isBootstrapAdmin(targetProfile.email) && role !== 'admin') {
+      throw new Error('The bootstrap administrator cannot be demoted from this screen.');
+    }
+
+    // Keep the user role and the Firestore admin authorization marker in sync atomically.
+    const batch = writeBatch(db);
+    batch.update(targetRef, {
       role,
       updatedAt: serverTimestamp(),
     });
+    const adminRef = doc(db, 'admins', targetUid);
     if (role === 'admin') {
-      await setDoc(doc(db, 'admins', targetUid), {
+      batch.set(adminRef, {
         uid: targetUid,
         grantedBy: admin.uid,
         grantedAt: serverTimestamp(),
       });
+    } else {
+      batch.delete(adminRef);
     }
+    await batch.commit();
+
     await recordAuditLog(
       admin.uid,
       admin.role,
