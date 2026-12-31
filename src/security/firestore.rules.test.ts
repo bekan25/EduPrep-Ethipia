@@ -16,6 +16,7 @@ const teacher = { uid: 'teacher-1', email: 'teacher@example.test', email_verifie
 const otherTeacher = { uid: 'teacher-2', email: 'other@example.test', email_verified: true };
 const student = { uid: 'student-1', email: 'student@example.test', email_verified: true };
 const otherStudent = { uid: 'student-2', email: 'other-student@example.test', email_verified: true };
+const newStudent = { uid: 'student-3', email: 'new-student@example.test', email_verified: true };
 const admin = { uid: 'admin-1', email: 'derejesolomon363@gmail.com', email_verified: true };
 
 async function seed() {
@@ -25,6 +26,7 @@ async function seed() {
     await setDoc(doc(db, 'users/teacher-2'), { role: 'teacher' });
     await setDoc(doc(db, 'users/student-1'), { role: 'student' });
     await setDoc(doc(db, 'users/student-2'), { role: 'student' });
+    await setDoc(doc(db, 'users/student-3'), { role: 'student' });
     await setDoc(doc(db, 'classes/class-1'), {
       id: 'class-1', teacherId: 'teacher-1', title: 'Grade 12 Biology',
       gradeLevel: 12, stream: 'natural', subjectId: 'biology',
@@ -32,6 +34,10 @@ async function seed() {
     });
     await setDoc(doc(db, 'enrollments/class-1_student-1'), {
       id: 'class-1_student-1', classId: 'class-1', studentId: 'student-1',
+      teacherId: 'teacher-1', joinCode: '12345678', joinedAtMs: 100,
+    });
+    await setDoc(doc(db, 'enrollments/class-1_student-3'), {
+      id: 'class-1_student-3', classId: 'class-1', studentId: 'student-3',
       teacherId: 'teacher-1', joinCode: '12345678', joinedAtMs: 100,
     });
     await setDoc(doc(db, 'assignments/assignment-1'), {
@@ -104,11 +110,11 @@ test('published assignments are visible only to enrolled students and class owne
 });
 
 test('students can submit only for themselves and their enrolled class', async () => {
-  const studentDb = env.authenticatedContext(student.uid, student).firestore();
-  await assertSucceeds(setDoc(doc(studentDb, 'assignmentSubmissions/assignment-1_student-1'), {
-    id: 'assignment-1_student-1', assignmentId: 'assignment-1',
-    classId: 'class-1', teacherId: 'teacher-1', studentId: 'student-1',
-    responseText: 'Revised answer with more detail.', submittedAtMs: 250,
+  const studentDb = env.authenticatedContext(newStudent.uid, newStudent).firestore();
+  await assertSucceeds(setDoc(doc(studentDb, 'assignmentSubmissions/assignment-1_student-3'), {
+    id: 'assignment-1_student-3', assignmentId: 'assignment-1',
+    classId: 'class-1', teacherId: 'teacher-1', studentId: 'student-3',
+    responseText: 'A new enrolled student response.', submittedAtMs: 250,
     status: 'submitted',
   }));
 
