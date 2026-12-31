@@ -62,7 +62,7 @@ function safeText(value: string | undefined, max: number) {
 }
 
 export function registerAdminMaterialRoutes(app: Express) {
-  app.get('/api/admin/study-materials', async (req: AuthenticatedRequest, res: Response) => {
+  app.get('/api/admin/study-materials', verifyFirebaseToken, async (req: AuthenticatedRequest, res: Response) => {
     if (!(await requireAdmin(req, res))) return;
     try {
       const { db } = getAdminServices();
