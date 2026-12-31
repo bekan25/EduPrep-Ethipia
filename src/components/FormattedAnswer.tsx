@@ -15,16 +15,64 @@ function inlineParts(value: string): ReactNode[] {
   });
 }
 
-/** Safe Markdown subset for AI answers. Renders text as React nodes; never injects HTML. */
+function cleanMath(value: string): string {
+  return value
+    .replace(/\\\\/g, ' ')
+    .replace(/\\text\{([^}]*)\}/g, '$1')
+    .replace(/\\quad|\\qquad/g, '   ')
+    .replace(/\\,/g, ' ')
+    .replace(/\\;/g, ' ')
+    .replace(/\\!/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** Safe Markdown subset for AI answers, including compact display-math blocks. */
 export function FormattedAnswer({ text, compact = false }: { text: string; compact?: boolean }) {
-  const lines = text.replace(/\r/g, '').split('\n');
+  const normalized = text
+    .replace(/\\\[\s*/g, '\\[')
+    .replace(/\s*\\\]/g, '\\]')
+    .replace(/\\\(\s*/g, '\\(')
+    .replace(/\s*\\\)/g, '\\)')
+    .replace(/\r/g, '');
+  const lines = normalized.split('\n');
   const blocks: ReactNode[] = [];
   let index = 0;
 
   while (index < lines.length) {
-    const raw = lines[index];
-    const line = raw.trim();
+    const line = lines[index].trim();
     if (!line) { index += 1; continue; }
+
+    if (line === '\\[' || line.startsWith('\\[')) {
+      let math = line.slice(2).trim();
+      if (math.endsWith('\\]')) math = math.slice(0, -2).trim();
+      else {
+        index += 1;
+        while (index < lines.length && !lines[index].trim().includes('\\]')) {
+          math += ' ' + lines[index].trim();
+          index += 1;
+        }
+        if (index < lines.length) {
+          math += ' ' + lines[index].trim().replace('\\]', '').trim();
+          index += 1;
+        }
+      }
+      const expression = cleanMath(math);
+      if (expression) {
+        blocks.push(
+          <div key={blocks.length} className="my-3 overflow-x-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3 text-center">
+            <code className="whitespace-pre-wrap break-words font-mono text-sm font-semibold leading-relaxed text-[var(--text-accent)] sm:text-base">{expression}</code>
+          </div>,
+        );
+      }
+      continue;
+    }
+
+    if (line.startsWith('\\(') && line.endsWith('\\)')) {
+      blocks.push(<code key={blocks.length} className="rounded bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[0.92em] text-[var(--text-accent)]">{cleanMath(line.slice(2, -2))}</code>);
+      index += 1;
+      continue;
+    }
 
     if (line.startsWith('```')) {
       const language = line.slice(3).trim();
@@ -48,10 +96,10 @@ export function FormattedAnswer({ text, compact = false }: { text: string; compa
       const level = line.match(/^#+/)?.[0].length || 2;
       const heading = line.replace(/^#{1,3}\s+/, '');
       const className = level === 1
-        ? 'mt-3 text-base font-bold text-[var(--text-primary)]'
+        ? 'mt-4 text-base font-bold text-[var(--text-primary)]'
         : level === 2
-          ? 'mt-3 text-sm font-bold text-[var(--text-primary)]'
-          : 'mt-2 text-sm font-semibold text-[var(--text-primary)]';
+          ? 'mt-4 text-sm font-bold text-[var(--text-primary)]'
+          : 'mt-3 text-sm font-semibold text-[var(--text-primary)]';
       blocks.push(<h3 key={blocks.length} className={className}>{inlineParts(heading)}</h3>);
       index += 1;
       continue;
@@ -63,11 +111,9 @@ export function FormattedAnswer({ text, compact = false }: { text: string; compa
         items.push(lines[index].trim().replace(/^[-*•]\s+/, ''));
         index += 1;
       }
-      blocks.push(
-        <ul key={blocks.length} className="my-1.5 list-disc space-y-1 pl-5 marker:text-[var(--text-accent)]">
-          {items.map((item, itemIndex) => <li key={itemIndex}>{inlineParts(item)}</li>)}
-        </ul>,
-      );
+      blocks.push(<ul key={blocks.length} className="my-2 list-disc space-y-1.5 pl-5 marker:text-[var(--text-accent)]">
+        {items.map((item, itemIndex) => <li key={itemIndex}>{inlineParts(item)}</li>)}
+      </ul>);
       continue;
     }
 
@@ -77,11 +123,9 @@ export function FormattedAnswer({ text, compact = false }: { text: string; compa
         items.push(lines[index].trim().replace(/^\d+[.)]\s+/, ''));
         index += 1;
       }
-      blocks.push(
-        <ol key={blocks.length} className="my-1.5 list-decimal space-y-1 pl-5 marker:font-semibold marker:text-[var(--text-accent)]">
-          {items.map((item, itemIndex) => <li key={itemIndex}>{inlineParts(item)}</li>)}
-        </ol>,
-      );
+      blocks.push(<ol key={blocks.length} className="my-2 list-decimal space-y-1.5 pl-5 marker:font-semibold marker:text-[var(--text-accent)]">
+        {items.map((item, itemIndex) => <li key={itemIndex}>{inlineParts(item)}</li>)}
+      </ol>);
       continue;
     }
 
@@ -97,7 +141,7 @@ export function FormattedAnswer({ text, compact = false }: { text: string; compa
       continue;
     }
 
-    blocks.push(<p key={blocks.length} className="my-1.5 leading-7">{inlineParts(line)}</p>);
+    blocks.push(<p key={blocks.length} className="my-2 leading-7">{inlineParts(line)}</p>);
     index += 1;
   }
 
