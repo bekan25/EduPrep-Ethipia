@@ -566,7 +566,7 @@ async function requestAI(messages: AIMessage[], maxCompletionTokens = 650): Prom
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw new Error('GEMINI_NOT_CONFIGURED');
 
-  const model = process.env.GEMINI_MODEL?.trim() || 'gemini-2.5-flash';
+  const model = process.env.GEMINI_MODEL?.trim() || 'gemini-3.8-flash';
   const systemInstruction = messages.find((message) => message.role === 'system')?.content;
   const contents = messages
     .filter((message) => message.role !== 'system')
@@ -614,7 +614,7 @@ async function requestAI(messages: AIMessage[], maxCompletionTokens = 650): Prom
 
     const answer = (payload?.candidates?.[0]?.content?.parts || [])
       .map((part) => part.text || '')
-      .join('\\n')
+      .join('\n')
       .trim();
     if (!answer) throw new Error('GEMINI_EMPTY_RESPONSE');
     return answer;
