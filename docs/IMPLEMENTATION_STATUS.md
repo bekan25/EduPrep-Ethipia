@@ -18,6 +18,7 @@ This document records what the expansion branch actually implements. A roadmap i
 - An IndexedDB-backed queue stores failed exam-answer snapshots and retries them when connectivity returns.
 - AI tutor and summary instructions now cover Grades 9–12.
 - CI runs TypeScript validation, unit tests, and the Vite production build.
+- Firebase CLI configuration now points to the Firestore rules and composite indexes in this repository.
 
 ## Required deployment configuration
 
@@ -26,7 +27,7 @@ For server-side Firestore reads on Render or another host, configure one of:
 1. FIREBASE_SERVICE_ACCOUNT_JSON: the complete service-account JSON as a secret environment variable. It must belong to the same Firebase project ID in firebase-applet-config.json. Never commit this value.
 2. Application Default Credentials provided by the hosting environment.
 
-The service account should have only the Firebase/Firestore permissions required by the server. Do not use a personal account key or expose this credential to Vite/browser variables.
+Deploy the rules and indexes from the repository with the Firebase CLI after selecting the intended Firebase project (for example, `firebase deploy --only firestore:rules,firestore:indexes --project YOUR_FIREBASE_PROJECT_ID`). This repository now contains firebase.json for those paths. Review the target project carefully before running the command.\n\nThe service account should have only the Firebase/Firestore permissions required by the server. Do not use a personal account key or expose this credential to Vite/browser variables.
 
 Without server-side credentials, authentication token verification can still work, but the new live exam question repository and personalized recommendation endpoint will return a service-unavailable response. This is intentional: the server must not silently substitute sample questions for a real examination.
 
