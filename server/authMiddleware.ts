@@ -6,6 +6,7 @@ import path from 'node:path';
 
 interface FirebaseAppletConfig {
   projectId: string;
+  firestoreDatabaseId?: string;
 }
 
 function loadProjectId(): string {
@@ -18,8 +19,16 @@ function loadProjectId(): string {
   return parsed.projectId;
 }
 
+function loadFirestoreDatabaseId(): string {
+  const configPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
+  const raw = fs.readFileSync(configPath, 'utf8');
+  const parsed = JSON.parse(raw) as FirebaseAppletConfig;
+  return parsed.firestoreDatabaseId?.trim() || '(default)';
+}
+
 // Initialize Firebase Admin SDK with projectId only (no IAM required for verifyIdToken without checkRevoked)
 const projectId = loadProjectId();
+const firestoreDatabaseId = loadFirestoreDatabaseId();
 const adminApp = getApps().length > 0 ? getApp() : initializeApp({ projectId });
 const adminAuth = getAuth(adminApp);
 
@@ -83,4 +92,4 @@ export async function verifyFirebaseToken(
   }
 }
 
-export { projectId };
+export { projectId, firestoreDatabaseId };

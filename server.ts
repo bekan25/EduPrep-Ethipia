@@ -16,6 +16,8 @@ import {
   type ServerExamSession,
 } from './server/examStore.ts';
 import { EXAM_CATALOG, SAMPLE_QUESTIONS } from './src/shared/curriculum.ts';
+import { loadVerifiedDiagnosticQuestions } from './server/diagnosticQuestions.ts';
+import { registerAdminMaterialRoutes } from './server/adminStudyMaterials.ts';
 import type {
   ExamResultPayload,
   GradedQuestionReview,
@@ -36,6 +38,7 @@ app.use((_req, res, next) => {
   next();
 });
 app.use(express.json({ limit: '512kb' }));
+registerAdminMaterialRoutes(app);
 
 // Simple sliding-window in-memory rate limiter per key
 const rateBuckets = new Map<string, { count: number; resetAt: number }>();
@@ -325,6 +328,78 @@ app.post('/api/exams/start', verifyFirebaseToken, (req: AuthenticatedRequest, re
 
   persistExamSession(session);
   res.json(serializePublicSession(session));
+});
+
+const diagnosticStartSchema = z.object({
+  gradeLevel: z.union([z.literal(9), z.literal(10), z.literal(11), z.literal(12)]),
+  stream: z.enum(['natural', 'social']),
+  language: z.enum(['om', 'am', 'en']).default('en'),
+  markingScheme: z.enum(['standard', 'negative_marking']).default('standard'),
+  questionCount: z.number().int().min(10).max(60).default(30),
+});
+
+app.post('/api/exams/diagnostic/start', verifyFirebaseToken, async (req: AuthenticatedRequest, res: Response) => {
+  const uid = req.auth!.uid;
+  if (!checkRateLimit(`diagnostic:${uid}`, 5, 60_000)) {
+    res.status(429).json({ error: 'Too many diagnostic requests. Please wait a moment.' });
+    return;
+  }
+  const parsed = diagnosticStartSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid diagnostic exam settings.' });
+    return;
+  }
+  const { gradeLevel, stream, language, markingScheme, questionCount } = parsed.data;
+  try {
+    const pool = await loadVerifiedDiagnosticQuestions(gradeLevel, stream);
+    if (pool.length < questionCount) {
+      res.status(422).json({
+        error: 'NOT_ENOUGH_VERIFIED_QUESTIONS',
+        message: `Grade ${gradeLevel} ${stream} diagnostic needs ${questionCount} verified published questions; currently ${pool.length} are available. Ask an administrator to review and publish more grade-tagged questions.`,
+        availableCount: pool.length,
+        requestedCount: questionCount,
+      });
+      return;
+    }
+    const selected = shuffleArray(pool).slice(0, questionCount);
+    const durationSeconds = Math.max(900, questionCount * 90);
+    const now = Date.now();
+    const session: ServerExamSession = {
+      sessionId: crypto.randomUUID(),
+      ownerId: uid,
+      examId: `diagnostic-grade-${gradeLevel}-${stream}`,
+      examTitle: language === 'om'
+        ? `Qormaata Qorannoo Kutaa ${gradeLevel}`
+        : language === 'am'
+          ? `${gradeLevel}ኛ ክፍል የምርመራ ፈተና`
+          : `Grade ${gradeLevel} Diagnostic Assessment`,
+      subjectId: 'all',
+      mode: 'practice',
+      markingScheme,
+      durationSeconds,
+      startedAtMs: now,
+      expiresAtMs: now + durationSeconds * 1000,
+      updatedAtMs: now,
+      questions: selected,
+      answers: {},
+      flaggedIds: new Set<string>(),
+      submitted: false,
+    };
+    persistExamSession(session);
+    res.json(serializePublicSession(session));
+  } catch (error) {
+    const code = error instanceof Error ? error.message : '';
+    if (code === 'DIAGNOSTIC_FIREBASE_NOT_CONFIGURED') {
+      res.status(503).json({ error: 'Diagnostic exams need FIREBASE_SERVICE_ACCOUNT_JSON configured in the server environment.' });
+      return;
+    }
+    if (code === 'DIAGNOSTIC_FIREBASE_CREDENTIAL_INVALID') {
+      res.status(503).json({ error: 'The diagnostic Firestore service-account configuration is invalid. Check the server secret.' });
+      return;
+    }
+    console.error('Diagnostic question loading failed:', error);
+    res.status(503).json({ error: 'Verified diagnostic questions could not be loaded. Please try again later.' });
+  }
 });
 
 const microQuizSchema = z.object({

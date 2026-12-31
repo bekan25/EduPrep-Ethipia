@@ -45,6 +45,17 @@ service cloud.firestore {
       );
     }
 
+    function canReadAssignedResource() {
+      return isVerified()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && resource.data.verified == true
+        && (!('gradeLevel' in resource.data)
+          || resource.data.gradeLevel == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.gradeLevel)
+        && (!('stream' in resource.data)
+          || resource.data.stream == 'common'
+          || resource.data.stream == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.stream);
+    }
+
     function isOwner(userId) {
       return isSignedIn() && request.auth.uid == userId;
     }
@@ -516,8 +527,8 @@ service cloud.firestore {
 
     // Educational resource center
     match /resources/{resourceId} {
-      allow get: if isValidId(resourceId) && (resource.data.verified == true || isTeacher());
-      allow list: if resource.data.verified == true || isTeacher();
+      allow get: if isValidId(resourceId) && (isAdmin() || canReadAssignedResource());
+      allow list: if isAdmin() || canReadAssignedResource();
       allow create: if isValidId(resourceId) && isTeacher() && isValidResource(incoming())
         && incoming().authorId == request.auth.uid
         && incoming().createdAt == request.time

@@ -2,6 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
   Award,
+  BrainCircuit,
   BarChart3,
   Bell,
   BookOpen,
@@ -102,6 +103,9 @@ const QuestionBankView = lazy(() =>
 const ExamCenterView = lazy(() =>
   import('./components/ExamCenterView.tsx').then((m) => ({ default: m.ExamCenterView })),
 );
+const ExamCoachView = lazy(() =>
+  import('./components/ExamCoachView.tsx').then((m) => ({ default: m.ExamCoachView })),
+);
 const AnalyticsView = lazy(() =>
   import('./components/AnalyticsView.tsx').then((m) => ({ default: m.AnalyticsView })),
 );
@@ -168,6 +172,7 @@ function readInitialRoute(): AppRoute {
       view === 'learn' ||
       view === 'questions' ||
       view === 'analytics' ||
+      view === 'coach' ||
       view === 'planner' ||
       view === 'tutor' ||
       view === 'resources' ||
@@ -515,6 +520,7 @@ export default function App() {
     { id: 'learn', label: t.nav.learn, icon: BookOpen, section: 'primary' },
     { id: 'exams', label: t.nav.exams, icon: ClipboardCheck, section: 'primary' },
     { id: 'analytics', label: t.nav.analytics, icon: BarChart3, section: 'primary' },
+    { id: 'coach', label: lang === 'om' ? 'Leellistuu Qormaataa' : lang === 'am' ? 'የፈተና አሰልጣኝ' : 'Exam Coach', icon: BrainCircuit, section: 'primary' },
     { id: 'questions', label: t.nav.questions, icon: HelpCircle, section: 'secondary' },
     { id: 'planner', label: t.nav.planner, icon: Calendar, section: 'secondary' },
     { id: 'tutor', label: t.nav.tutor, icon: MessageSquare, section: 'secondary' },
@@ -971,6 +977,10 @@ export default function App() {
                   />
                 )}
 
+                {route === 'coach' && (
+                  <ExamCoachView profile={profile} attempts={attempts} subjects={subjects} questions={questions} lang={lang} onStartMicroQuiz={handleStartMicroQuiz} onDiagnosticStarted={() => navigate('exams')} />
+                )}
+
                 {route === 'analytics' && (
                   <AnalyticsView
                     lang={lang}
@@ -1022,7 +1032,8 @@ export default function App() {
                     lang={lang}
                     t={t}
                     subjects={subjects}
-                    resources={resources}
+                    gradeLevel={profile.gradeLevel ?? 12}
+                    stream={profile.stream}
                   />
                 )}
 

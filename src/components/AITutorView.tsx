@@ -76,7 +76,8 @@ export function AITutorView({
         setErrorMsg(data.error || 'Unable to reach the AI tutor right now.');
         return;
       }
-      setMessages((prev) => [...prev, { id: `a-${Date.now()}`, role: 'assistant', text: data.reply!.slice(0, 12000) }].slice(-8));
+      const assistantMsg: ChatMessage = { id: `a-${Date.now()}`, role: 'assistant', text: data.reply.slice(0, 12000) };
+      setMessages((prev) => [...prev, assistantMsg].slice(-8));
       setContextNote('');
     } catch {
       setErrorMsg('Network error while contacting the AI tutor. Check your connection.');

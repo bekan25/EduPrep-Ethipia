@@ -294,6 +294,12 @@ export interface ResourceItem {
   verified: boolean;
   resourceUrl?: string;
   authorId: string;
+  gradeLevel?: GradeLevel;
+  stream?: StudyStream | 'common';
+  publicationStatus?: PublicationStatus;
+  storagePath?: string;
+  mimeType?: string;
+  sizeBytes?: number;
 }
 
 export interface NotificationItem {
@@ -352,6 +358,7 @@ export type AppRoute =
   | 'questions'
   | 'exams'
   | 'analytics'
+  | 'coach'
   | 'planner'
   | 'tutor'
   | 'resources'
