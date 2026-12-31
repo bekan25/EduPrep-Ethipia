@@ -429,7 +429,7 @@ service cloud.firestore {
       allow create: if isValidId(code) && isTeacher()
         && incoming().teacherId == request.auth.uid && incoming().classId is string
         && incoming().active == true && incoming().createdAtMs is number
-        && get(/databases/$(database)/documents/classes/$(incoming().classId)).data.teacherId == request.auth.uid;
+        && getAfter(/databases/$(database)/documents/classes/$(incoming().classId)).data.teacherId == request.auth.uid;
       allow update, delete: if isTeacher() && existing().teacherId == request.auth.uid;
     }
 
