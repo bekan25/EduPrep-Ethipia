@@ -527,7 +527,7 @@ export default function App() {
 
   const visibleNav = navItems.filter((item) => {
     if (item.adminOnly) return profile.role === 'admin';
-    if (item.staffOnly) return profile.role === 'teacher' || profile.role === 'admin';
+    if (item.staffOnly) return profile.role === 'teacher' || profile.role === 'reviewer' || profile.role === 'admin';
     return true;
   });
 
@@ -1036,7 +1036,7 @@ export default function App() {
                 )}
 
                 {route === 'teacher' &&
-                  (profile.role === 'teacher' || profile.role === 'admin' ? (
+                  (profile.role === 'teacher' || profile.role === 'reviewer' || profile.role === 'admin' ? (
                     <TeacherStudioView
                       profile={profile}
                       t={t}
