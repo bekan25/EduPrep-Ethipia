@@ -575,13 +575,13 @@ async function requestGroq(messages: GroqMessage[], maxCompletionTokens = 1200):
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      model: process.env.GROQ_MODEL || 'openai/gpt-oss-120b',
+      model: process.env.GROQ_MODEL || 'openai/gpt-oss-20b',
       messages,
-      temperature: 0.25,
+      temperature: 0.2,
       max_completion_tokens: maxCompletionTokens,
       stream: false,
     }),
-    signal: AbortSignal.timeout(45_000),
+    signal: AbortSignal.timeout(25_000),
   });
 
   const payload = (await response.json().catch(() => null)) as
@@ -656,7 +656,7 @@ app.post('/api/ai/tutor', verifyFirebaseToken, async (req: AuthenticatedRequest,
   ].join(' ');
 
   const messages: GroqMessage[] = [{ role: 'system', content: systemInstruction }];
-  for (const item of (history || []).slice(-6)) {
+  for (const item of (history || []).slice(-4)) {
     // The UI includes the current prompt in history; append it only once below.
     if (item.role === 'user' && item.text.trim() === prompt.trim()) continue;
     messages.push({ role: item.role, content: item.text });
@@ -669,7 +669,7 @@ app.post('/api/ai/tutor', verifyFirebaseToken, async (req: AuthenticatedRequest,
   messages.push({ role: 'user', content: contextParts.join('\n\n') });
 
   try {
-    const reply = await requestGroq(messages, 1400);
+    const reply = await requestGroq(messages, 900);
     res.json({ reply, language, provider: 'groq' });
   } catch (error) {
     aiErrorResponse(error, res, 'tutor');
