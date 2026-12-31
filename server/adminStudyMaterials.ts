@@ -184,7 +184,7 @@ export function registerAdminMaterialRoutes(app: Express) {
     }
   });
 
-  app.get('/api/resources/:resourceId/download', async (req: AuthenticatedRequest, res: Response) => {
+  app.get('/api/resources/:resourceId/download', verifyFirebaseToken, async (req: AuthenticatedRequest, res: Response) => {
     if (!req.auth?.uid || !req.auth.emailVerified) {
       res.status(401).json({ error: 'Please sign in with a verified account.' });
       return;
