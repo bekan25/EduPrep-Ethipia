@@ -416,6 +416,7 @@ service cloud.firestore {
         && incoming().createdAtMs is number && incoming().updatedAtMs is number
         && incoming().joinCode is string && incoming().joinCode.matches('^[0-9]{8}$')
         && incoming().keys().hasOnly(['id', 'teacherId', 'title', 'gradeLevel', 'stream', 'subjectId', 'createdAtMs', 'updatedAtMs', 'joinCode']);
+      allow update: if isValidId(classId) && isTeacher()
         && existing().teacherId == request.auth.uid
         && incoming().teacherId == existing().teacherId
         && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'gradeLevel', 'stream', 'subjectId', 'updatedAtMs']);
@@ -449,7 +450,7 @@ service cloud.firestore {
     }
 
     match /assignments/{assignmentId} {
-      allow get, list: if isSignedIn() && (resource.data.teacherId == request.auth.uid || isAdmin() || (isSignedIn() && resource.data.published == true));
+      allow get, list: if isSignedIn() && (resource.data.teacherId == request.auth.uid || isAdmin() || (isVerified() && resource.data.published == true && exists(/databases/$(database)/documents/enrollments/$(resource.data.classId + '_' + request.auth.uid))));
       allow create: if isValidId(assignmentId) && isTeacher()
         && incoming().teacherId == request.auth.uid
         && incoming().classId is string
@@ -480,10 +481,15 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/assignments/$(incoming().assignmentId)).data.classId == incoming().classId
         && get(/databases/$(database)/documents/assignments/$(incoming().assignmentId)).data.published == true
         && incoming().keys().hasOnly(['id', 'assignmentId', 'classId', 'teacherId', 'studentId', 'responseText', 'submittedAtMs', 'status']);
-      allow update: if isVerified() && existing().studentId == request.auth.uid
-        && existing().status == 'submitted'
-        && incoming().diff(existing()).affectedKeys().hasOnly(['responseText', 'submittedAtMs'])
-        && incoming().responseText is string && incoming().responseText.size() >= 2 && incoming().responseText.size() <= 5000;
+      allow update: if isVerified() && (
+        (existing().studentId == request.auth.uid && existing().status == 'submitted'
+          && incoming().diff(existing()).affectedKeys().hasOnly(['responseText', 'submittedAtMs'])
+          && incoming().responseText is string && incoming().responseText.size() >= 2 && incoming().responseText.size() <= 5000)
+        || (isTeacher() && existing().teacherId == request.auth.uid && existing().status == 'submitted'
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'grade', 'feedback', 'gradedAtMs'])
+          && incoming().status == 'graded' && incoming().grade is number && incoming().grade >= 0 && incoming().grade <= 100
+          && incoming().feedback is string && incoming().feedback.size() <= 2000 && incoming().gradedAtMs is number)
+      );
       allow delete: if false;
     }
 
