@@ -1,23 +1,14 @@
-import { useMemo, useState } from 'react';
-import heroStudents from '../assets/images/hero_ethiopia_students_1798728250428.jpg';
+import { useMemo } from 'react';
 import {
   ArrowRight,
-  Award,
   BookOpen,
   Calendar,
-  CheckCircle2,
-  Circle,
   ClipboardCheck,
   Clock,
   Target,
   Zap,
 } from 'lucide-react';
 import type { TranslationStrings } from '../i18n/translations.ts';
-import {
-  readDailyChecklist,
-  writeDailyChecklist,
-  type DailyPlanCheckState,
-} from '../lib/offlineCache.ts';
 import {
   getEffectiveGrade,
   getLocalizedField,
@@ -62,96 +53,6 @@ interface DashboardViewProps {
   onOpenGradeSelector?: () => void;
 }
 
-const DAILY_30_MIN_TASKS = [
-  {
-    id: 'lesson-10',
-    minutes: 10,
-    xp: 15,
-    label: 'Read 1 offline-ready Grade 12 summary note',
-    route: 'learn' as const,
-  },
-  {
-    id: 'micro-10',
-    minutes: 10,
-    xp: 25,
-    label: 'Complete a 10-minute weakness micro-quiz',
-    route: 'micro' as const,
-  },
-  {
-    id: 'tutor-5',
-    minutes: 5,
-    xp: 10,
-    label: 'Ask the Trilingual AI Tutor about 1 tricky step',
-    route: 'tutor' as const,
-  },
-  {
-    id: 'review-5',
-    minutes: 5,
-    xp: 10,
-    label: 'Bookmark 2 formulas or key definitions',
-    route: 'questions' as const,
-  },
-];
-
-function DailyGoalRing({
-  completed,
-  total,
-  minutesDone,
-}: {
-  completed: number;
-  total: number;
-  minutesDone: number;
-}) {
-  const size = 104;
-  const stroke = 9;
-  const radius = (size - stroke) / 2;
-  const circumference = 2 * Math.PI * radius;
-  const pct = total > 0 ? Math.min(1, completed / total) : 0;
-  const offset = circumference * (1 - pct);
-
-  return (
-    <div className="relative flex shrink-0 items-center justify-center" style={{ width: size, height: size }}>
-      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
-        <defs>
-          <linearGradient id="daily-goal-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#10B981" />
-            <stop offset="100%" stopColor="#06B6D4" />
-          </linearGradient>
-        </defs>
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={radius}
-          fill="none"
-          stroke="var(--bg-surface-muted)"
-          strokeWidth={stroke}
-        />
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={radius}
-          fill="none"
-          stroke="url(#daily-goal-grad)"
-          strokeWidth={stroke}
-          strokeLinecap="round"
-          strokeDasharray={circumference}
-          strokeDashoffset={offset}
-          transform={`rotate(-90 ${size / 2} ${size / 2})`}
-          style={{ transition: 'stroke-dashoffset 300ms ease' }}
-        />
-      </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-        <span className="font-mono text-lg font-bold leading-none text-[var(--text-primary)] tabular-nums">
-          {minutesDone}m
-        </span>
-        <span className="mt-1 text-[11px] font-medium text-[var(--text-muted)] tabular-nums">
-          of 30m
-        </span>
-      </div>
-    </div>
-  );
-}
-
 export function DashboardView({
   profile,
   lang,
@@ -167,7 +68,6 @@ export function DashboardView({
   onStartMicroQuiz,
   onOpenGradeSelector,
 }: DashboardViewProps) {
-  const [checklist, setChecklist] = useState<DailyPlanCheckState>(() => readDailyChecklist());
   const activeGrade: GradeLevel = getEffectiveGrade(profile);
   const showStreams = isGradeWithStreams(activeGrade);
 
@@ -217,15 +117,7 @@ export function DashboardView({
     ? 166
     : Math.max(0, Math.ceil((targetMs - Date.now()) / (1000 * 60 * 60 * 24)));
 
-  const completedDailyCount = checklist.completedIds.length;
-  const minutesDone = DAILY_30_MIN_TASKS.reduce(
-    (sum, task) => (checklist.completedIds.includes(task.id) ? sum + task.minutes : sum),
-    0,
-  );
-  const activeStreak = Math.max(profile.streak, completedDailyCount > 0 ? 1 : 0);
-  const totalXp = profile.points + checklist.bonusXpClaimed;
-  const level = Math.max(1, Math.floor(totalXp / 150) + 1);
-  const levelProgressPct = Math.round(((totalXp % 150) / 150) * 100);
+  const activeStreak = profile.streak;
 
   const weakestTarget = weakTopics[0]
     ? { subjectId: weakTopics[0].subjectId, topic: weakTopics[0].topic }
@@ -234,28 +126,6 @@ export function DashboardView({
         topic: profile.stream === 'social' ? 'Inflation' : 'Electromagnetism',
       };
 
-  const toggleDailyTask = (taskId: string, xp: number) => {
-    const alreadyDone = checklist.completedIds.includes(taskId);
-    const nextIds = alreadyDone
-      ? checklist.completedIds.filter((id) => id !== taskId)
-      : [...checklist.completedIds, taskId];
-    const nextBonus = Math.max(0, checklist.bonusXpClaimed + (alreadyDone ? -xp : xp));
-    const nextState: DailyPlanCheckState = {
-      ...checklist,
-      completedIds: nextIds,
-      bonusXpClaimed: nextBonus,
-    };
-    setChecklist(nextState);
-    writeDailyChecklist(nextState);
-  };
-
-  const badges = [
-    { label: 'First Step', earned: completedLessonsCount > 0 || completedDailyCount > 0 },
-    { label: 'Streak Keeper', earned: activeStreak >= 3 || completedDailyCount >= 2 },
-    { label: 'CBT Ready', earned: profile.examsCompleted >= 1 },
-    { label: 'Scholar', earned: totalXp >= 300 },
-  ];
-
   const greetingFirstName = profile.displayName.split(' ')[0] || profile.displayName;
   const hour = new Date().getHours();
   const timeGreeting =
@@ -263,27 +133,6 @@ export function DashboardView({
 
   return (
     <div className="space-y-6 animate-fade-up">
-      {/* Ethiopian student welcome banner */}
-      <section className="eduprep-welcome relative isolate flex min-h-[210px] items-end overflow-hidden rounded-3xl border border-cyan-300/20 p-5 shadow-xl sm:min-h-[250px] sm:p-8 lg:items-center">
-        <img src={heroStudents} alt="" className="absolute inset-0 -z-20 h-full w-full object-cover" />
-        <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#07163e]/95 via-[#092c72]/80 to-[#123c9b]/25" />
-        <div className="max-w-2xl">
-          <p className="mb-2 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-semibold tracking-wide text-cyan-100 backdrop-blur-sm">
-            ETHIOPIAN LEARNING, UNLIMITED POSSIBILITIES
-          </p>
-          <h2 className="text-2xl font-extrabold leading-tight text-white sm:text-4xl">
-            Welcome to <span className="text-cyan-300">EduPrep Ethiopia</span>
-          </h2>
-          <p className="mt-2 max-w-xl text-sm font-medium text-blue-50 sm:text-base">
-            Your smart learning partner for Grade 9–12. Study, practice, and prepare with confidence.
-          </p>
-          <div className="mt-4 flex flex-wrap gap-2 text-xs font-semibold text-white/95 sm:text-sm">
-            <span className="rounded-full bg-white/15 px-3 py-1.5">Learn</span>
-            <span className="rounded-full bg-white/15 px-3 py-1.5">Practice</span>
-            <span className="rounded-full bg-white/15 px-3 py-1.5">Excel</span>
-          </div>
-        </div>
-      </section>
       {/* Greeting header */}
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border-subtle)] pb-5">
         <div className="min-w-0">
@@ -330,7 +179,7 @@ export function DashboardView({
         </div>
       </div>
 
-      {/* Primary Hero Bento: Continue Studying + Daily Goal Ring */}
+      {/* Continue learning and focused practice */}
       <div className="grid gap-4 lg:grid-cols-12">
         {/* Continue Studying Card */}
         <Card className="flex flex-col justify-between gap-5 lg:col-span-7" padding="lg">
@@ -384,51 +233,33 @@ export function DashboardView({
           </div>
         </Card>
 
-        {/* Daily Goal Ring & Streak Card */}
         <Card className="flex flex-col justify-between gap-4 lg:col-span-5" padding="lg">
-          <div className="flex items-center justify-between gap-4">
-            <DailyGoalRing
-              completed={completedDailyCount}
-              total={DAILY_30_MIN_TASKS.length}
-              minutesDone={minutesDone}
-            />
-            <div className="min-w-0 flex-1 space-y-1.5">
-              <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                Daily goal
-              </p>
-              <p className="text-lg font-bold text-[var(--text-primary)] tabular-nums">
-                {completedDailyCount} / {DAILY_30_MIN_TASKS.length} tasks
-              </p>
-              <p className="text-xs text-[var(--text-muted)]">
-                Level {level} ·{' '}
-                <span className="font-mono font-semibold text-[var(--text-primary)] tabular-nums">
-                  {totalXp} XP
-                </span>
-              </p>
-              <ProgressBar
-                value={Math.max(4, levelProgressPct)}
-                size="sm"
-                tone="amber"
-                label="XP level progress"
-              />
-            </div>
+          <div>
+            <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--text-accent)]">
+              <Target className="h-3.5 w-3.5" aria-hidden="true" />
+              {weakTopics.length > 0 ? 'Recommended practice' : 'Build your study momentum'}
+            </p>
+            <h2 className="mt-2 text-lg font-bold text-[var(--text-primary)]">
+              {weakTopics.length > 0 ? weakTopics[0].topic : 'Try a short practice quiz'}
+            </h2>
+            <p className="mt-1 text-sm text-[var(--text-muted)]">
+              {weakTopics.length > 0
+                ? `${getSubjectTitle(subjects.find((s) => s.id === weakTopics[0].subjectId), lang)} · ${weakTopics[0].percent}% correct so far`
+                : 'Start with a quick quiz to find topics to focus on.'}
+            </p>
           </div>
-
-          <div className="flex flex-wrap gap-1.5 pt-1">
-            {badges.map((b) => (
-              <span
-                key={b.label}
-                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
-                  b.earned
-                    ? 'badge-amber'
-                    : 'border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] text-[var(--text-muted)]'
-                }`}
-              >
-                <Award className="h-3 w-3" aria-hidden="true" />
-                {b.label}
-              </span>
-            ))}
-          </div>
+          <Button
+            variant="secondary"
+            className="self-start"
+            onClick={() =>
+              onStartMicroQuiz
+                ? onStartMicroQuiz(weakestTarget)
+                : onNavigate('exams')
+            }
+            leftIcon={<Zap className="h-4 w-4 text-[var(--text-accent)]" aria-hidden="true" />}
+          >
+            {weakTopics.length > 0 ? 'Practice this topic' : 'Start a 10-minute quiz'}
+          </Button>
         </Card>
       </div>
 
@@ -461,11 +292,11 @@ export function DashboardView({
         </Card>
 
         <Card padding="md">
-          <p className="text-xs font-medium text-[var(--text-muted)]">{t.dashboard.pointsEarned}</p>
+          <p className="text-xs font-medium text-[var(--text-muted)]">Lessons completed</p>
           <p className="mt-1.5 font-mono text-2xl font-bold text-[var(--text-accent)] tabular-nums sm:text-3xl">
-            {totalXp}
+            {completedLessonsCount}/{totalLessonsCount}
           </p>
-          <p className="mt-0.5 text-xs text-[var(--text-muted)]">Level {level}</p>
+          <p className="mt-0.5 text-xs text-[var(--text-muted)]">{progressPct}% of available lessons</p>
         </Card>
       </div>
 
@@ -584,77 +415,9 @@ export function DashboardView({
         </Card>
       </div>
 
-      {/* Today's 30-Min Checklist + Upcoming Study Tasks */}
-      <div className="grid gap-4 lg:grid-cols-12">
-        <Card className="lg:col-span-7" padding="lg">
-          <CardHeader>
-            <div>
-              <CardTitle>Today&apos;s 30-minute plan</CardTitle>
-              <CardDescription>
-                {checklist.bonusXpClaimed > 0
-                  ? `+${checklist.bonusXpClaimed} bonus XP earned today`
-                  : 'Small daily sessions build lasting memory'}
-              </CardDescription>
-            </div>
-          </CardHeader>
-
-          <ul className="mt-4 space-y-2">
-            {DAILY_30_MIN_TASKS.map((task) => {
-              const checked = checklist.completedIds.includes(task.id);
-              return (
-                <li
-                  key={task.id}
-                  className={`flex items-center gap-3 rounded-[var(--radius-md)] border p-2.5 transition-colors ${
-                    checked
-                      ? 'border-[var(--success-border)] bg-[var(--success-bg)]'
-                      : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]'
-                  }`}
-                >
-                  <button
-                    type="button"
-                    aria-label={checked ? `Mark incomplete: ${task.label}` : `Mark done: ${task.label}`}
-                    onClick={() => toggleDailyTask(task.id, task.xp)}
-                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-[var(--text-accent)] hover:bg-[var(--bg-surface-muted)]"
-                  >
-                    {checked ? (
-                      <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
-                    ) : (
-                      <Circle className="h-5 w-5 text-[var(--text-muted)]" aria-hidden="true" />
-                    )}
-                  </button>
-
-                  <div className="min-w-0 flex-1">
-                    <p
-                      className={`text-sm font-medium ${
-                        checked
-                          ? 'line-through text-[var(--text-muted)]'
-                          : 'text-[var(--text-primary)]'
-                      }`}
-                    >
-                      {task.label}
-                    </p>
-                    <p className="text-xs text-[var(--text-muted)] tabular-nums">
-                      {task.minutes} min · +{task.xp} XP
-                    </p>
-                  </div>
-
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => {
-                      if (task.route === 'micro') onStartMicroQuiz?.(weakestTarget);
-                      else onNavigate(task.route);
-                    }}
-                  >
-                    Go
-                  </Button>
-                </li>
-              );
-            })}
-          </ul>
-        </Card>
-
-        <Card className="lg:col-span-5" padding="lg">
+      {/* Upcoming study sessions */}
+      <div className="grid gap-4">
+        <Card padding="lg">
           <CardHeader>
             <CardTitle>{t.dashboard.upcomingTasks}</CardTitle>
             <button
