@@ -19,6 +19,7 @@ import {
 import type {
   AuditLogEntry,
   Difficulty,
+  GradeLevel,
   Language,
   QuestionItem,
   QuestionType,
@@ -151,6 +152,15 @@ function parseQuestionPack(rawJson: string): ParsedPackResult {
     const promptEn = typeof obj.promptEn === 'string' ? obj.promptEn.trim() : '';
     const correctAnswer = typeof obj.correctAnswer === 'string' ? obj.correctAnswer.trim() : '';
     const explanationEn = typeof obj.explanationEn === 'string' ? obj.explanationEn.trim() : '';
+    const gradeLevelRaw = obj.gradeLevel;
+    const gradeLevel: GradeLevel | undefined =
+      gradeLevelRaw === 9 || gradeLevelRaw === 10 || gradeLevelRaw === 11 || gradeLevelRaw === 12
+        ? gradeLevelRaw
+        : undefined;
+    if (gradeLevelRaw !== undefined && gradeLevel === undefined) {
+      errors.push(`${label}: gradeLevel must be 9, 10, 11, or 12.`);
+      return;
+    }
 
     if (!VALID_SUBJECTS.has(subjectId)) {
       errors.push(
@@ -209,6 +219,7 @@ function parseQuestionPack(rawJson: string): ParsedPackResult {
     valid.push({
       sharedContentId,
       subjectId,
+      gradeLevel,
       chapter,
       topic,
       difficulty,
@@ -440,6 +451,9 @@ export function AdminConsoleView({
                 </h2>
                 <p className="mt-1 text-xs text-slate-600 dark:text-[#94A3B8]">
                   Paste a JSON array of questions (or upload a <code className="font-mono">.json</code> file) to validate and push trilingual OM / AM / EN question packs straight into your Firestore <code className="font-mono">questions</code> collection.
+                <p className="mt-2 text-xs leading-5 text-cyan-700 dark:text-cyan-300">
+                  For the Grade 9–12 Exam Coach, include <code className="font-mono">"gradeLevel": 9</code>, <code className="font-mono">10</code>, <code className="font-mono">11</code>, or <code className="font-mono">12</code> on every question. Items without this tag remain usable in the Question Bank but are excluded from grade-specific diagnostic coverage.
+                </p>
                 </p>
               </div>
 
@@ -483,7 +497,7 @@ export function AdminConsoleView({
               onChange={(e) => setJsonText(e.target.value)}
               rows={12}
               spellCheck={false}
-              placeholder='Paste JSON question array here, e.g. [{ "subjectId": "physics", "chapter": "Optics", "topic": "Wave Optics", "difficulty": "medium", "questionType": "mcq", "promptEn": "...", "promptOm": "...", "promptAm": "...", "optionsEn": ["A","B","C","D"], "correctAnswer": "A", "explanationEn": "...", "explanationOm": "...", "explanationAm": "..." }]'
+              placeholder='Paste JSON question array here, e.g. [{ "subjectId": "physics", "gradeLevel": 12, "chapter": "Optics", "topic": "Wave Optics", "difficulty": "medium", "questionType": "mcq", "promptEn": "...", "promptOm": "...", "promptAm": "...", "optionsEn": ["A","B","C","D"], "correctAnswer": "A", "explanationEn": "...", "explanationOm": "...", "explanationAm": "..." }]'
               className="neu-input w-full rounded-2xl p-4 font-mono text-xs leading-relaxed"
             />
 
