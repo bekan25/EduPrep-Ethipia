@@ -17,6 +17,8 @@ import {
   type ServerExamSession,
 } from './server/examStore.ts';
 import { loadPublishedExamQuestions } from './server/questionRepository.ts';
+import { loadUserTopicEvidence } from './server/adaptiveRepository.ts';
+import { buildAdaptiveStudyPlan, calculateTopicMastery, estimateReadiness } from './src/shared/adaptiveLearning.ts';
 import { EXAM_CATALOG, SAMPLE_QUESTIONS } from './src/shared/curriculum.ts';
 import type {
   ExamResultPayload,
@@ -523,6 +525,30 @@ app.post('/api/exams/session/:sessionId/submit', verifyFirebaseToken, (req: Auth
   session.result = buildResult(session, parsed.data.language);
   persistExamSession(session);
   res.json({ result: session.result, alreadySubmitted: false });
+});
+
+
+// Explainable adaptive-learning recommendations derived from the authenticated student's saved exam attempts.
+app.get('/api/learning/recommendations', verifyFirebaseToken, async (req: AuthenticatedRequest, res: Response) => {
+  const uid = req.auth!.uid;
+  if (!checkRateLimit(`learning:${uid}`, 30, 60_000)) {
+    res.status(429).json({ error: 'Too many learning recommendation requests. Please try again shortly.' });
+    return;
+  }
+  try {
+    const evidence = await loadUserTopicEvidence(uid);
+    const mastery = calculateTopicMastery(evidence);
+    res.json({
+      mastery,
+      tasks: buildAdaptiveStudyPlan(mastery),
+      readiness: estimateReadiness(mastery),
+      generatedAt: new Date().toISOString(),
+      note: 'Readiness is an estimate from recorded practice evidence, not a guaranteed examination score.',
+    });
+  } catch (error) {
+    console.error('Adaptive learning data load failed:', error);
+    res.status(503).json({ error: 'Personalized recommendations are temporarily unavailable.' });
+  }
 });
 
 // AI Educational Assistant (Gemini Interactions API — strictly server-side)
