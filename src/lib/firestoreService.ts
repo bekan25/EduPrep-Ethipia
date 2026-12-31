@@ -1030,6 +1030,7 @@ export async function bulkUploadQuestionsToFirestore(
         batch.set(docRef, {
           sharedContentId: item.sharedContentId.slice(0, 80),
           subjectId: item.subjectId.slice(0, 64),
+          ...(item.gradeLevel ? { gradeLevel: item.gradeLevel } : {}),
           chapter: item.chapter.slice(0, 120),
           topic: item.topic.slice(0, 120),
           difficulty: item.difficulty,
