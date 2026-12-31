@@ -1,5 +1,5 @@
 export type Language = 'om' | 'am' | 'en';
-export type UserRole = 'student' | 'teacher' | 'admin';
+export type UserRole = 'student' | 'teacher' | 'reviewer' | 'admin';
 export type GradeLevel = 9 | 10 | 11 | 12;
 export type StudyStream = 'natural' | 'social';
 export type SubjectStream = 'natural' | 'social' | 'common' | 'general';
