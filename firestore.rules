@@ -45,6 +45,16 @@ service cloud.firestore {
       );
     }
 
+    function isReviewer() {
+      return isVerified() && (
+        isAdmin() ||
+        (
+          exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'reviewer'
+        )
+      );
+    }
+
     function isOwner(userId) {
       return isSignedIn() && request.auth.uid == userId;
     }
@@ -73,7 +83,7 @@ service cloud.firestore {
       return data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
         && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
-        && data.role in ['student', 'teacher', 'admin']
+        && data.role in ['student', 'teacher', 'reviewer', 'admin']
         && data.preferredLanguage in ['om', 'am', 'en']
         && (!('gradeLevel' in data) || isValidGrade(data.gradeLevel))
         && data.stream in ['natural', 'social']
@@ -434,12 +444,13 @@ service cloud.firestore {
         )
         && incoming().keys().hasAll(['sharedContentId', 'subjectId', 'chapter', 'topic', 'difficulty', 'questionType', 'promptEn', 'correctAnswer', 'explanationEn', 'approvedLanguages', 'sourceLabel', 'verificationStatus', 'publicationStatus', 'authorId', 'createdAt', 'updatedAt'])
         && incoming().keys().hasOnly(['sharedContentId', 'subjectId', 'gradeLevel', 'unitNumber', 'chapter', 'topic', 'difficulty', 'questionType', 'promptEn', 'promptOm', 'promptAm', 'optionsEn', 'optionsOm', 'optionsAm', 'correctAnswer', 'explanationEn', 'explanationOm', 'explanationAm', 'approvedLanguages', 'sourceLabel', 'aiGenerated', 'reviewStatus', 'esslceCoreTopic', 'pastPaperFrequency', 'verificationStatus', 'publicationStatus', 'authorId', 'createdAt', 'updatedAt']);
-      allow update: if isValidId(questionId) && isTeacher() && isValidQuestion(incoming())
+      allow update: if isValidId(questionId) && (isTeacher() || isReviewer()) && isValidQuestion(incoming())
         && incoming().authorId == existing().authorId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
           isAdmin() ||
+          (isReviewer() && incoming().diff(existing()).affectedKeys().hasOnly(['verificationStatus', 'publicationStatus', 'reviewStatus', 'updatedAt']) && incoming().verificationStatus in ['verified', 'rejected'] && incoming().publicationStatus in ['published', 'draft']) ||
           (
             incoming().authorId == request.auth.uid
             && incoming().verificationStatus == existing().verificationStatus
