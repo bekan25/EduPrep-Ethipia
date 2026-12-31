@@ -6,7 +6,7 @@ function decodeEntities(value: string): string {
 
 function normalizeMarkdown(value: string): string {
   return decodeEntities(value)
-    .replace(/\\\\\*\\\\\*/g, '**')
+    .replace(/\\\\?\*\\\\?\*/g, '**')
     .replace(/\\\\_/g, '_')
     .replace(/\\\\#/g, '#')
     .replace(/\\\\\|/g, '|')
