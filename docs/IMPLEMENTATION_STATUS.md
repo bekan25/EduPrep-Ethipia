@@ -11,6 +11,7 @@ This document records what the expansion branch actually implements. A roadmap i
 - Teachers can create Grade 9–12 classes with secure 8-digit join codes and publish assignments linked to those classes.
 - Students can join a class with its code, view published assignments, and submit or revise work until it is graded. Firestore rules validate the invite, student identity, enrollment, and assignment publication.
 - Student submissions are private to the submitting student, the owning teacher, and admins.
+- Teachers can review submissions for their own classes, assign a score from 0–100, and leave written feedback. Graded work is locked against student edits.
 - The bootstrap administrator cannot be demoted through the current admin screen.
 - Admin JSON question imports are forced to pending review and draft.
 - Student Firestore question reads require both published and verified status.
@@ -51,7 +52,7 @@ The following remain roadmap work and must not be represented as shipped:
 - Full official curriculum chapter/topic coverage for every Grade 9–12 subject.
 - Advanced reviewer workflow (evidence attachments, review comments, multi-reviewer decisions, and reviewer analytics).
 - School and parent portals, enrollment, consent, and reporting.
-- Teacher grading/feedback UI and services, class roster management, assignment edit/archive workflows, and automated Firestore security tests.
+- Class roster management, assignment edit/archive workflows, and automated Firestore security tests.
 - Community moderation, real-time quiz battles, and privacy-safe national/regional leaderboards.
 - Voice tutor, Snap & Solve, document-grounded textbook assistant, career guidance, and certificates.
 - Firestore exam-session index deployment and production verification, retention/TTL policy, and concurrency testing remain required before release.
