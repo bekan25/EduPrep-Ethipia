@@ -994,7 +994,7 @@ service cloud.firestore {
     }
 
     match /assignments/{assignmentId} {
-      allow get, list: if isSignedIn() && (resource.data.teacherId == request.auth.uid || isAdmin() || (resource.data.published == true && exists(/databases/$(database)/documents/enrollments/$(resource.data.classId + '_' + request.auth.uid))));
+      allow get, list: if isSignedIn() && (resource.data.teacherId == request.auth.uid || isAdmin() || (isSignedIn() && resource.data.published == true));
       allow create: if isValidId(assignmentId) && isTeacher()
         && incoming().teacherId == request.auth.uid
         && incoming().classId is string
