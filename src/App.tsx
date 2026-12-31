@@ -520,7 +520,7 @@ export default function App() {
     { id: 'learn', label: t.nav.learn, icon: BookOpen, section: 'primary' },
     { id: 'exams', label: t.nav.exams, icon: ClipboardCheck, section: 'primary' },
     { id: 'analytics', label: t.nav.analytics, icon: BarChart3, section: 'primary' },
-    { id: 'coach', label: 'Exam Coach', icon: BrainCircuit, section: 'primary' },
+    { id: 'coach', label: lang === 'om' ? 'Leellistuu Qormaataa' : lang === 'am' ? 'የፈተና አሰልጣኝ' : 'Exam Coach', icon: BrainCircuit, section: 'primary' },
     { id: 'questions', label: t.nav.questions, icon: HelpCircle, section: 'secondary' },
     { id: 'planner', label: t.nav.planner, icon: Calendar, section: 'secondary' },
     { id: 'tutor', label: t.nav.tutor, icon: MessageSquare, section: 'secondary' },
