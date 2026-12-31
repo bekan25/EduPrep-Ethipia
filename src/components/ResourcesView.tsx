@@ -49,7 +49,7 @@ export function ResourcesView({ lang, t, subjects, gradeLevel, stream }: Resourc
     const term = search.trim().toLowerCase();
     return materials.filter((r) => {
       if (r.gradeLevel !== undefined && r.gradeLevel !== gradeLevel) return false;
-      if (r.stream && r.stream !== stream) return false;
+      if (r.stream && r.stream !== stream && r.stream !== 'common') return false;
       if (r.publicationStatus && r.publicationStatus !== 'published') return false;
       if (subjectFilter !== 'all' && r.subjectId !== subjectFilter) return false;
       if (categoryFilter !== 'all' && r.category !== categoryFilter) return false;
