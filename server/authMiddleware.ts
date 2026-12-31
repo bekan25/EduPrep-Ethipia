@@ -1,5 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
-import { getApp, getApps, initializeApp } from 'firebase-admin/app';
+import { cert, getApp, getApps, initializeApp, type ServiceAccount } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -20,7 +20,27 @@ function loadProjectId(): string {
 
 // Initialize Firebase Admin SDK with projectId only (no IAM required for verifyIdToken without checkRevoked)
 const projectId = loadProjectId();
-const adminApp = getApps().length > 0 ? getApp() : initializeApp({ projectId });
+function loadServiceAccount(): ServiceAccount | undefined {
+  const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+  if (!raw) return undefined;
+  try {
+    const parsed = JSON.parse(raw) as ServiceAccount;
+    if (!parsed.projectId || parsed.projectId !== projectId || !parsed.clientEmail || !parsed.privateKey) {
+      throw new Error('Service account projectId, clientEmail, or privateKey is missing or mismatched.');
+    }
+    return parsed;
+  } catch {
+    throw new Error('FIREBASE_SERVICE_ACCOUNT_JSON must contain valid service-account JSON for the configured Firebase project.');
+  }
+}
+
+const serviceAccount = loadServiceAccount();
+export const adminApp = getApps().length > 0
+  ? getApp()
+  : initializeApp({
+      projectId,
+      ...(serviceAccount ? { credential: cert(serviceAccount) } : {}),
+    });
 const adminAuth = getAuth(adminApp);
 
 export interface AuthenticatedCaller {
