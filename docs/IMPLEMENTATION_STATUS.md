@@ -18,7 +18,7 @@ This document records what the expansion branch actually implements. A roadmap i
 - An IndexedDB-backed queue stores failed exam-answer snapshots and retries them when connectivity returns.
 - AI tutor and summary instructions now cover Grades 9–12.
 - CI runs TypeScript validation, unit tests, and the Vite production build.
-- Firebase CLI configuration now points to the Firestore rules and composite indexes in this repository.
+- Firebase CLI configuration now points to the Firestore rules and composite indexes in this repository.\n- Exam sessions are now stored in the Firestore `examSessions` collection through Firebase Admin, so API instances share active answers, flags, and submitted results. The active-session lookup has a matching composite index.
 
 ## Required deployment configuration
 
@@ -50,7 +50,7 @@ The following remain roadmap work and must not be represented as shipped:
 - Full teacher class/assignment lifecycle.
 - Community moderation, real-time quiz battles, and privacy-safe national/regional leaderboards.
 - Voice tutor, Snap & Solve, document-grounded textbook assistant, career guidance, and certificates.
-- A production-grade shared exam-session store. The existing exam session store persists to local disk and is not suitable for ephemeral or multi-instance hosting without a shared durable store.
+- Firestore exam-session index deployment and production verification, retention/TTL policy, and concurrency testing remain required before release.
 - Complete offline content-pack lifecycle and conflict-resolution UX. The answer queue covers exam answer snapshots only.
 - End-to-end browser tests, Firestore emulator security tests, and real-device low-end Android validation.
 
@@ -61,7 +61,7 @@ Do not merge or deploy this branch until:
 - Firestore rules are tested in the Firebase Emulator against student, teacher, reviewer, and admin cases;
 - the service-account secret is configured in the preview environment;
 - representative reviewed questions exist for each enabled grade/stream/exam;
-- exam session durability is migrated to a shared durable store or hosting persistence is explicitly guaranteed;
+- Firestore exam-session indexes are deployed and concurrent save/submit behavior is tested;
 - privacy, accessibility, and mobile/offline checks pass.
 
 Production deployment and merge remain owner-controlled.
