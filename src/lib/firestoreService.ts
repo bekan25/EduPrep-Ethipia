@@ -373,6 +373,11 @@ export async function fetchSubjects(): Promise<Subject[]> {
     }
     for (const d of snap.docs) {
       const data = d.data() as Omit<Subject, 'id'>;
+      const normalizedSubjectId = d.id.toLowerCase().replace(/[\s_-]+/g, '');
+      const normalizedSubjectTitle = String(data.titleEn ?? '').toLowerCase().replace(/[\s_-]+/g, '');
+      // Computer Science is not a separate subject in this Grade 9–12 catalog;
+      // Information Technology is represented by the canonical `it` catalog entry.
+      if (normalizedSubjectId === 'computerscience' || normalizedSubjectTitle === 'computerscience') continue;
       const fallback = byId.get(d.id);
       byId.set(d.id, {
         id: d.id,
