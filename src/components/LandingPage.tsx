@@ -68,18 +68,6 @@ const SUBJECT_ICONS: Record<string, typeof Calculator> = {
   economics: TrendingUp,
 };
 
-const SUBJECT_SAMPLE_PROGRESS: Record<string, number> = {
-  math: 62,
-  physics: 48,
-  chemistry: 41,
-  biology: 55,
-  english: 74,
-  aptitude: 58,
-  history: 36,
-  geography: 44,
-  economics: 39,
-};
-
 export function LandingPage({
   lang,
   setLang,
@@ -121,8 +109,8 @@ export function LandingPage({
       </div>
 
       {/* Sticky 3-Zone Glass Navbar */}
-      <header className="glass-nav sticky top-0 z-40">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-8 px-4 sm:px-6 lg:px-8">
+      <header className="glass-nav sticky top-0 z-40 border-b border-white/10 bg-[#08152E]/95 shadow-[0_8px_30px_rgba(2,8,23,0.18)] backdrop-blur-xl">
+        <div className="mx-auto flex h-[72px] max-w-7xl items-center justify-between gap-6 px-4 sm:px-6 lg:px-8">
           <a
             href="#top"
             className="inline-flex items-center gap-2.5 text-lg font-bold tracking-tight text-slate-950 dark:text-[#F8FAFC] whitespace-nowrap shrink-0"
@@ -200,7 +188,7 @@ export function LandingPage({
       <main id="top" className="relative z-10">
         {/* Hero Section */}
         <section className="relative overflow-hidden">
-          <div className="relative mx-auto max-w-6xl px-4 pt-7 pb-12 sm:px-6 lg:px-8 lg:pt-11">
+          <div className="relative mx-auto max-w-7xl px-4 pb-16 pt-7 sm:px-6 lg:px-8 lg:pb-20 lg:pt-10">
             {/* Frosted Language & Utility Bar */}
             <div className="animate-fade-up mb-9 flex flex-wrap items-center justify-between gap-4 border-b border-slate-200/80 pb-4 dark:border-white/10">
               <div className="flex flex-wrap items-center gap-3">
@@ -233,31 +221,31 @@ export function LandingPage({
               </div>
             </div>
 
-            <div className="grid gap-10 lg:grid-cols-12 lg:items-stretch">
-              <div className="animate-fade-up delay-75 flex flex-col justify-center lg:col-span-6">
-                <p className="text-xs font-semibold tracking-wide text-[#0D7A5F] dark:text-[#34D399]">
+            <div className="grid gap-12 lg:grid-cols-12 lg:items-center">
+              <div className="animate-fade-up delay-75 flex flex-col justify-center lg:col-span-6 lg:py-8">
+                <p className="inline-flex w-fit items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3.5 py-2 text-[11px] font-bold uppercase tracking-[0.16em] text-[#0D7A5F] dark:text-[#6EE7B7]">
                   {t.tagline}
                 </p>
-                <h1 className="mt-3 text-3xl font-bold leading-[1.1] tracking-[-0.03em] text-slate-950 dark:text-[#F8FAFC] sm:text-5xl">
+                <h1 className="mt-5 max-w-[13ch] text-[2.65rem] font-extrabold leading-[1.04] tracking-[-0.055em] text-slate-950 dark:text-white sm:text-6xl lg:text-[4.15rem]">
                   {t.landing.heroTitle}
                 </h1>
-                <p className="mt-5 max-w-xl text-base leading-relaxed text-slate-600 dark:text-[#94A3B8]">
+                <p className="mt-6 max-w-[36rem] text-base leading-8 text-slate-600 dark:text-slate-300 sm:text-lg">
                   {t.landing.heroSubtitle}
                 </p>
 
-                <div className="mt-8 flex flex-wrap items-center gap-3.5">
+                <div className="mt-9 flex flex-wrap items-center gap-3.5">
                   <button
                     type="button"
                     onClick={onSignIn}
                     disabled={signingIn}
-                    className="btn-neu-primary inline-flex min-h-[48px] items-center gap-2 rounded-2xl px-6 py-3 text-sm disabled:opacity-60 whitespace-nowrap shrink-0"
+                    className="btn-neu-primary inline-flex min-h-[54px] items-center gap-2.5 rounded-2xl px-7 py-3.5 text-sm font-bold shadow-[0_14px_35px_rgba(16,185,129,0.22)] transition duration-200 hover:-translate-y-0.5 disabled:opacity-60 whitespace-nowrap shrink-0"
                   >
                     <span>{signingIn ? t.auth.signingIn : t.landing.primaryCta}</span>
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </button>
                   <a
                     href="#subjects"
-                    className="btn-neu-secondary inline-flex min-h-[48px] items-center rounded-2xl px-6 py-3 text-sm font-semibold whitespace-nowrap shrink-0"
+                    className="btn-neu-secondary inline-flex min-h-[54px] items-center rounded-2xl border-white/15 bg-white/5 px-7 py-3.5 text-sm font-semibold backdrop-blur whitespace-nowrap shrink-0"
                   >
                     {t.landing.secondaryCta}
                   </a>
@@ -275,15 +263,15 @@ export function LandingPage({
               </div>
 
               {/* Glassmorphic Bezel Hero Frame with Ambient Emerald-Teal Halo Glow */}
-              <div className="animate-fade-up delay-150 lg:col-span-6 relative">
-                <div className="glass-panel relative h-full rounded-[28px] p-2.5">
-                  <div className="relative h-full min-h-[290px] overflow-hidden rounded-[20px] bg-slate-200 dark:bg-[#0B1224]">
+              <div className="animate-fade-up delay-150 relative lg:col-span-6 lg:pl-2">
+                <div className="relative rounded-[32px] border border-white/15 bg-gradient-to-br from-white/20 via-white/[0.06] to-emerald-300/10 p-2.5 shadow-[0_30px_90px_rgba(2,8,23,0.35)] ring-1 ring-white/10">
+                  <div className="relative aspect-[1.12/1] min-h-[310px] overflow-hidden rounded-[24px] bg-slate-200 dark:bg-[#0B1224] sm:aspect-[1.2/1]">
                     <img
                       src="/src/assets/images/hero_ethiopia_students_1798728250428.jpg"
                       alt="Ethiopian Grade 12 students studying together on laptops in a modern sunlit library"
                       loading="eager"
                       referrerPolicy="no-referrer"
-                      className="h-full w-full object-cover object-center transition-transform duration-700 hover:scale-[1.02]"
+                      className="absolute inset-0 h-full w-full object-cover object-center transition-transform duration-700 hover:scale-[1.035]"
                     />
                     <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#060B19]/75 via-[#060B19]/15 to-transparent" />
                     {/* Solid Readable Caption Badge */}
@@ -298,7 +286,7 @@ export function LandingPage({
             </div>
 
             {/* Full-Width Glassmorphic 4-Column Metric Strip */}
-            <div className="animate-fade-up delay-225 glass-panel mt-12 grid grid-cols-2 gap-6 rounded-3xl px-7 py-6 md:grid-cols-4">
+            <div className="animate-fade-up delay-225 mt-14 grid grid-cols-2 gap-6 rounded-[28px] border border-white/10 bg-white/[0.045] px-7 py-7 shadow-[0_18px_50px_rgba(2,8,23,0.12)] backdrop-blur-xl md:grid-cols-4">
               <div>
                 <p className="text-2xl font-bold tracking-tight text-slate-950 dark:text-[#F8FAFC] tabular-nums">
                   9
@@ -564,7 +552,7 @@ export function LandingPage({
           <div className="mt-9 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {visibleSubjects.map((subj) => {
               const Icon = SUBJECT_ICONS[subj.id] || BookOpen;
-              const pct = SUBJECT_SAMPLE_PROGRESS[subj.id] ?? 40;
+              
               return (
                 <button
                   key={subj.id}
