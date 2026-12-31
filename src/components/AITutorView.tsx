@@ -66,7 +66,7 @@ export function AITutorView({
             method: 'POST',
             headers: {
               'Content-Type': 'application/pdf',
-              'X-Document-Question': trimmed,
+              'X-Document-Question-Base64': btoa(Array.from(new TextEncoder().encode(trimmed), (byte) => String.fromCharCode(byte)).join('')),
               'X-Document-Subject': subject,
               'X-Document-Language': tutorLang,
             },
