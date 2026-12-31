@@ -1,9 +1,9 @@
 export function normalizeClassJoinCode(value: string): string {
-  return value.replace(/\\D/g, '').slice(0, 8);
+  return value.replace(/\D/g, '').slice(0, 8);
 }
 
 export function isValidClassJoinCode(value: string): boolean {
-  return /^\\d{8}$/.test(value);
+  return /^\d{8}$/.test(value);
 }
 
 export function validateAssignmentResponse(value: string): string {
