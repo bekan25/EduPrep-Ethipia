@@ -255,8 +255,21 @@ export function getSubjectsForGradeAndStream(
       const allowedGrades: GradeLevel[] =
         s.grades && s.grades.length > 0 ? s.grades : [12];
       if (!allowedGrades.includes(grade)) return false;
+
+      // Grade 12 is the national entrance-exam preparation view:
+      // show only the six subjects assigned to the selected stream.
+      if (grade === 12) {
+        const commonEntranceSubjects = new Set(['english', 'math', 'aptitude']);
+        const naturalEntranceSubjects = new Set(['biology', 'chemistry', 'physics']);
+        const socialEntranceSubjects = new Set(['geography', 'history', 'economics']);
+        const allowed = stream === 'natural'
+          ? new Set([...commonEntranceSubjects, ...naturalEntranceSubjects])
+          : new Set([...commonEntranceSubjects, ...socialEntranceSubjects]);
+        return allowed.has(s.id);
+      }
+
       if (!isGradeWithStreams(grade)) {
-        // Grades 9-10 have no streams; show all applicable core subjects.
+        // Grades 9-10 have no streams; show all applicable curriculum subjects.
         return true;
       }
       if (s.stream === 'common' || s.stream === 'general') return true;
@@ -346,8 +359,8 @@ export const CORE_SUBJECTS: Subject[] = [
     id: 'aptitude',
     code: 'APTI-12',
     stream: 'common',
-    titleEn: 'Aptitude',
-    titleOm: 'Dandeettii Waliigalaa',
+    titleEn: 'Scholastic Aptitude Test (SAT)',
+    titleOm: 'Qormaata Dandeettii Waliigalaa (SAT)',
     titleAm: 'አጠቃላይ ችሎታ',
     descriptionEn: 'Verbal reasoning, quantitative comparison, analogies, and analytical logic.',
     descriptionOm: 'Yaada jechaa, madaallii lakkoofsaa, wal-fakkii fi loojikii xiinxalaa.',
