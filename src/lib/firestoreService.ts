@@ -24,6 +24,7 @@ import {
 import {
   ADMIN_BOOTSTRAP_EMAIL,
   type AuditLogEntry,
+  type ClassAssignment,
   type BookmarkItem,
   type ExamAttemptRecord,
   type ExamResultPayload,
@@ -38,6 +39,7 @@ import {
   type ResourceItem,
   type StudyPlanItem,
   type StudyStream,
+  type TeacherClass,
   type Subject,
   type UserProfile,
   type UserRole,
@@ -1049,6 +1051,56 @@ export async function bulkUploadQuestionsToFirestore(
     return { uploadedCount: uploadedIds.length, ids: uploadedIds };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, 'questions');
+  }
+}
+
+export async function createTeacherClass(
+  actor: UserProfile,
+  payload: Omit<TeacherClass, 'id' | 'teacherId' | 'createdAtMs' | 'updatedAtMs'>,
+): Promise<TeacherClass> {
+  const now = Date.now();
+  const id = sanitizeId(`class-${actor.uid.slice(0, 12)}-${now}`);
+  const record: TeacherClass = { id, teacherId: actor.uid, ...payload, createdAtMs: now, updatedAtMs: now };
+  try {
+    await setDoc(doc(db, 'classes', id), record);
+    await recordAuditLog(actor.uid, actor.role, 'CREATE_CLASS', 'class', id, `Created class: ${payload.title}.`);
+    return record;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `classes/${id}`);
+  }
+}
+
+export async function fetchTeacherClasses(teacherId: string): Promise<TeacherClass[]> {
+  try {
+    const snap = await getDocs(query(collection(db, 'classes'), where('teacherId', '==', teacherId), limit(100)));
+    return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<TeacherClass, 'id'>) }));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'classes');
+  }
+}
+
+export async function createClassAssignment(
+  actor: UserProfile,
+  payload: Omit<ClassAssignment, 'id' | 'teacherId' | 'createdAtMs'>,
+): Promise<ClassAssignment> {
+  const now = Date.now();
+  const id = sanitizeId(`assignment-${payload.classId.slice(0, 20)}-${now}`);
+  const record: ClassAssignment = { id, teacherId: actor.uid, ...payload, createdAtMs: now };
+  try {
+    await setDoc(doc(db, 'assignments', id), record);
+    await recordAuditLog(actor.uid, actor.role, 'CREATE_ASSIGNMENT', 'assignment', id, `Created assignment: ${payload.title}.`);
+    return record;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `assignments/${id}`);
+  }
+}
+
+export async function fetchTeacherAssignments(teacherId: string): Promise<ClassAssignment[]> {
+  try {
+    const snap = await getDocs(query(collection(db, 'assignments'), where('teacherId', '==', teacherId), limit(200)));
+    return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ClassAssignment, 'id'>) }));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'assignments');
   }
 }
 
