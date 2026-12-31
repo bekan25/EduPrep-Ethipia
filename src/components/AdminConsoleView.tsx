@@ -657,6 +657,7 @@ export function AdminConsoleView({
                     >
                       <option value="student" className="bg-white text-slate-900 dark:bg-[#0B1224] dark:text-[#F8FAFC]">student</option>
                       <option value="teacher" className="bg-white text-slate-900 dark:bg-[#0B1224] dark:text-[#F8FAFC]">teacher</option>
+                       <option value="reviewer" className="bg-white text-slate-900 dark:bg-[#0B1224] dark:text-[#F8FAFC]">reviewer</option>
                       <option value="admin" className="bg-white text-slate-900 dark:bg-[#0B1224] dark:text-[#F8FAFC]">admin</option>
                     </select>
                   </td>
