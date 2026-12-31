@@ -699,13 +699,21 @@ app.post('/api/ai/summary', verifyFirebaseToken, async (req: AuthenticatedReques
     const summary = await requestGroq([
       {
         role: 'system',
-        content: `You are an expert EduPrep Ethiopia Grade 12 educator. ${LANG_DIRECTIVES[language]} Be accurate and student-friendly. Do not invent official exam claims.`,
+        content: [
+          'You are EduPrep Ethiopia, an expert Grade 9–12 educator and Grade 12 entrance-exam revision coach.',
+          LANG_DIRECTIVES[language],
+          'Create a clear, accurate, well-organized revision note for the exact subject and topic supplied. Keep the level appropriate for Ethiopian secondary-school learners.',
+          'FORMAT: use compact Markdown. Start with **Topic overview** and a short definition. Then use clear headings such as **Core concepts**, **Important terms and formulas**, **Worked example**, **Common exam mistakes**, and **Quick self-check**. Use numbered steps for procedures, bullets for lists, and fenced code blocks only when code is relevant.',
+          'For formulas, use concise inline \\( ... \\) or one-line display \\[ ... \\] expressions. Never put blank lines inside math delimiters. Explain every symbol and show substitutions and units in worked calculations.',
+          'Include a worked example only when suitable for the topic. Finish with exactly three short self-check questions and their answers, clearly separated.',
+          'Use the selected language consistently. Do not fabricate official exam questions, sources, syllabus claims, or facts. If a topic needs context that was not provided, state the limitation rather than inventing details.',
+        ].join(' '),
       },
       {
         role: 'user',
         content: `Create a useful revision note for Grade 12 Subject: ${subject}; Topic: ${topic}. Include: (1) a short definition and core concepts, (2) key formulas or definitions with symbol meanings, (3) one worked example where appropriate, (4) common exam mistakes, and (5) three quick self-check questions with answers. Use clear headings and concise bullets.`,
       },
-    ], 1600);
+    ], 1200);
     res.json({ summary, provider: 'groq' });
   } catch (error) {
     aiErrorResponse(error, res, 'summary');
