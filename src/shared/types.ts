@@ -77,6 +77,28 @@ export interface Subject {
   active: boolean;
 }
 
+export interface TeacherClass {
+  id: string;
+  teacherId: string;
+  title: string;
+  gradeLevel: GradeLevel;
+  stream: StudyStream;
+  subjectId: string;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+export interface ClassAssignment {
+  id: string;
+  classId: string;
+  teacherId: string;
+  title: string;
+  instructions: string;
+  dueAtMs: number;
+  createdAtMs: number;
+  published: boolean;
+}
+
 export interface Lesson {
   id: string;
   subjectId: string;
