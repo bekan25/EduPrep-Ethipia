@@ -47,6 +47,7 @@ import {
   type UserRole,
 } from '../shared/types.ts';
 import { db, handleFirestoreError, OperationType } from './firebase.ts';
+import { isValidClassJoinCode, validateAssignmentGrade, validateAssignmentResponse } from '../shared/classroom.ts';
 
 export function isBootstrapAdmin(email?: string | null): boolean {
   return Boolean(email && email.toLowerCase() === ADMIN_BOOTSTRAP_EMAIL.toLowerCase());
@@ -1114,7 +1115,7 @@ export async function fetchTeacherAssignments(teacherId: string): Promise<ClassA
 
 export async function joinClassWithCode(student: UserProfile, rawCode: string): Promise<ClassEnrollment> {
   const joinCode = rawCode.trim();
-  if (student.role !== 'student' || !/^\d{8}$/.test(joinCode)) throw new Error('Enter a valid 8-digit class code.');
+  if (student.role !== 'student' || !isValidClassJoinCode(joinCode)) throw new Error('Enter a valid 8-digit class code.');
   const inviteSnap = await getDoc(doc(db, 'classInvites', joinCode));
   if (!inviteSnap.exists() || inviteSnap.data().active !== true) throw new Error('This class code is invalid or inactive.');
   const invite = inviteSnap.data(); const id = sanitizeId(`${invite.classId}_${student.uid}`);
@@ -1138,7 +1139,8 @@ export async function fetchStudentSubmissions(studentId: string): Promise<Assign
   return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<AssignmentSubmission, 'id'>) }));
 }
 export async function submitClassAssignment(student: UserProfile, assignment: ClassAssignment, responseText: string): Promise<AssignmentSubmission> {
-  const response = responseText.trim(); if (student.role !== 'student' || response.length < 2 || response.length > 5000) throw new Error('Write an answer between 2 and 5,000 characters.');
+  if (student.role !== 'student') throw new Error('Only students can submit class assignments.');
+  const response = validateAssignmentResponse(responseText);
   const id = sanitizeId(`${assignment.id}_${student.uid}`); const old = await getDoc(doc(db, 'assignmentSubmissions', id));
   if (old.exists() && old.data().status === 'graded') throw new Error('A graded submission is locked.');
   const record: AssignmentSubmission = { id, assignmentId: assignment.id, classId: assignment.classId, teacherId: assignment.teacherId, studentId: student.uid, responseText: response, submittedAtMs: Date.now(), status: 'submitted' };
@@ -1155,10 +1157,9 @@ export async function fetchTeacherSubmissions(teacherId: string): Promise<Assign
 }
 
 export async function gradeAssignmentSubmission(actor: UserProfile, submissionId: string, grade: number, feedback: string): Promise<void> {
-  if (!['teacher', 'admin'].includes(actor.role) || !Number.isFinite(grade) || grade < 0 || grade > 100 || feedback.trim().length > 2000) {
-    throw new Error('Enter a score from 0 to 100 and feedback up to 2,000 characters.');
-  }
-  await updateDoc(doc(db, 'assignmentSubmissions', submissionId), { status: 'graded', grade, feedback: feedback.trim(), gradedAtMs: Date.now() });
+  if (!['teacher', 'admin'].includes(actor.role)) throw new Error('Only teachers can grade submissions.');
+  const validated = validateAssignmentGrade(grade, feedback);
+  await updateDoc(doc(db, 'assignmentSubmissions', submissionId), { status: 'graded', ...validated, gradedAtMs: Date.now() });
 }
 
 export async function createLessonItem(
