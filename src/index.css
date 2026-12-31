@@ -1,0 +1,445 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ==========================================================================
+   EduPrep Ethiopia — Stage 1 Design System Tokens
+   - Primary: Emerald-to-Cyan gradient (main actions & active states ONLY)
+   - Neutral: Slate surfaces (fast solid fills, zero heavy blur on mobile)
+   - Accent:  Amber (strictly for streaks & achievements)
+   - Grid:    8px spacing scale
+   - Fonts:   Plus Jakarta Sans + Noto Sans Ethiopic + JetBrains Mono
+   ========================================================================== */
+
+@theme {
+  --font-display: "Plus Jakarta Sans", "Noto Sans Ethiopic", system-ui, -apple-system, sans-serif;
+  --font-sans: "Plus Jakarta Sans", "Noto Sans Ethiopic", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Brand & semantic tokens */
+  --color-brand-emerald: #10b981;
+  --color-brand-emerald-strong: #047857;
+  --color-brand-cyan: #06b6d4;
+  --color-brand-cyan-strong: #0e7490;
+  --color-streak-amber: #d97706;
+  --color-streak-amber-light: #f59e0b;
+
+  /* Legacy aliases preserved for existing views */
+  --color-obsidian-950: #0b1120;
+  --color-obsidian-900: #111827;
+  --color-obsidian-850: #162033;
+  --color-navy-950: #0b1120;
+  --color-navy-900: #111827;
+  --color-navy-800: #162033;
+  --color-navy-700: #1e293b;
+  --color-navy-border: #263348;
+  --color-accent-emerald: #10b981;
+  --color-accent-emerald-hover: #059669;
+  --color-accent-cyan: #06b6d4;
+  --color-accent-teal: #14b8a6;
+}
+
+:root {
+  /* Color tokens — Light Mode (WCAG AA contrast verified) */
+  --bg-canvas: #f8fafc;
+  --bg-surface: #ffffff;
+  --bg-surface-muted: #f1f5f9;
+  --bg-surface-hover: #e2e8f0;
+  --bg-elevated: #ffffff;
+  --border-subtle: #e2e8f0;
+  --border-strong: #cbd5e1;
+
+  --text-primary: #0f172a;       /* 17.8:1 on #FFFFFF */
+  --text-secondary: #334155;     /* 10.3:1 on #FFFFFF */
+  --text-muted: #475569;         /* 7.5:1 on #FFFFFF */
+  --text-accent: #047857;        /* 5.48:1 on #FFFFFF */
+  --text-accent-cyan: #0e7490;   /* 5.36:1 on #FFFFFF */
+  --text-on-primary: #041016;    /* 7.5:1+ on #10B981 → #06B6D4 */
+
+  --primary-gradient: linear-gradient(135deg, #10b981 0%, #06b6d4 100%);
+  --primary-gradient-hover: linear-gradient(135deg, #059669 0%, #0891b2 100%);
+
+  --amber-bg: #fef3c7;
+  --amber-border: #fcd34d;
+  --amber-text: #92400e;         /* 7.1:1 on #FEF3C7 */
+
+  --success-bg: #ecfdf5;
+  --success-border: #a7f3d0;
+  --success-text: #065f46;
+
+  --danger-bg: #fef2f2;
+  --danger-border: #fecaca;
+  --danger-text: #991b1b;
+
+  /* 8px Spacing Grid */
+  --space-1: 0.5rem;   /* 8px */
+  --space-2: 1rem;     /* 16px */
+  --space-3: 1.5rem;   /* 24px */
+  --space-4: 2rem;     /* 32px */
+  --space-6: 3rem;     /* 48px */
+  --space-8: 4rem;     /* 64px */
+
+  /* Radius Scale */
+  --radius-sm: 0.5rem;   /* 8px */
+  --radius-md: 0.75rem;  /* 12px */
+  --radius-lg: 1rem;     /* 16px */
+  --radius-xl: 1.25rem;  /* 20px */
+  --radius-full: 9999px;
+
+  /* Subtle Elevation Shadows */
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --shadow-md: 0 4px 12px -2px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.05);
+  --shadow-lg: 0 16px 32px -8px rgba(15, 23, 42, 0.14), 0 4px 10px -2px rgba(15, 23, 42, 0.06);
+
+  /* Typography Scale */
+  --text-xs: 0.75rem;    /* 12px */
+  --text-sm: 0.875rem;   /* 14px */
+  --text-base: 1rem;     /* 16px */
+  --text-lg: 1.125rem;   /* 18px */
+  --text-xl: 1.25rem;    /* 20px */
+  --text-2xl: 1.5rem;    /* 24px */
+  --text-3xl: 1.875rem;  /* 30px */
+
+  /* Motion (150–250ms, compositor-only) */
+  --duration-fast: 150ms;
+  --duration-base: 200ms;
+  --duration-slow: 250ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Minimum touch target */
+  --tap-min: 44px;
+}
+
+.dark {
+  /* Color tokens — Dark Mode (WCAG AA contrast verified) */
+  --bg-canvas: #0b1120;
+  --bg-surface: #111827;
+  --bg-surface-muted: #162033;
+  --bg-surface-hover: #1e293b;
+  --bg-elevated: #162033;
+  --border-subtle: #1f2d42;
+  --border-strong: #334155;
+
+  --text-primary: #f8fafc;       /* 17.1:1 on #111827 */
+  --text-secondary: #cbd5e1;     /* 11.7:1 on #111827 */
+  --text-muted: #94a3b8;         /* 6.1:1 on #111827 */
+  --text-accent: #34d399;        /* 9.6:1 on #111827 */
+  --text-accent-cyan: #22d3ee;   /* 9.3:1 on #111827 */
+  --text-on-primary: #041016;    /* 7.5:1+ on #10B981 → #06B6D4 */
+
+  --amber-bg: rgba(245, 158, 11, 0.14);
+  --amber-border: rgba(251, 191, 36, 0.35);
+  --amber-text: #fcd34d;         /* 10.2:1 on #111827 */
+
+  --success-bg: rgba(16, 185, 129, 0.14);
+  --success-border: rgba(52, 211, 153, 0.35);
+  --success-text: #6ee7b7;
+
+  --danger-bg: rgba(239, 68, 68, 0.14);
+  --danger-border: rgba(248, 113, 113, 0.35);
+  --danger-text: #fca5a5;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 6px 18px -4px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 20px 44px -10px rgba(0, 0, 0, 0.65);
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    scroll-behavior: smooth;
+    overflow-x: clip;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    overflow-x: clip;
+    line-height: 1.55;
+    transition:
+      background-color var(--duration-base) var(--ease-standard),
+      color var(--duration-base) var(--ease-standard);
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    color: var(--text-primary);
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+
+  .dark body {
+    letter-spacing: 0.004em;
+  }
+
+  button,
+  [role="button"],
+  a {
+    cursor: pointer;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid #10b981;
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  /* Clean, fast neutral canvas (no heavy mesh filters on low-end phones) */
+  .eduprep-canvas {
+    position: relative;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+  }
+
+  /* Solid, crisp navigation bar (readable, zero heavy blur) */
+  .glass-nav {
+    background-color: var(--bg-surface);
+    border-bottom: 1px solid var(--border-subtle);
+    box-shadow: var(--shadow-sm);
+  }
+
+  /* Solid surface card */
+  .glass-panel {
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    box-shadow: var(--shadow-sm);
+  }
+
+  .glass-panel-hover {
+    transition:
+      border-color var(--duration-base) var(--ease-standard),
+      box-shadow var(--duration-base) var(--ease-standard),
+      transform var(--duration-fast) var(--ease-standard);
+  }
+
+  .glass-panel-hover:hover {
+    border-color: rgba(16, 185, 129, 0.55);
+    box-shadow: var(--shadow-md);
+    transform: translateY(-2px);
+  }
+
+  /* Solid elevated modal / drawer / popover */
+  .glass-popover {
+    background-color: var(--bg-elevated);
+    border: 1px solid var(--border-strong);
+    box-shadow: var(--shadow-lg);
+  }
+
+  /* Primary emerald-to-cyan action button (used ONLY for main actions) */
+  .btn-neu-primary {
+    background-image: var(--primary-gradient);
+    color: var(--text-on-primary);
+    font-weight: 600;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    box-shadow: 0 2px 10px -2px rgba(16, 185, 129, 0.42);
+    transition:
+      transform var(--duration-fast) var(--ease-standard),
+      filter var(--duration-fast) var(--ease-standard),
+      box-shadow var(--duration-fast) var(--ease-standard);
+  }
+
+  .btn-neu-primary:hover:not(:disabled) {
+    filter: brightness(1.05);
+    box-shadow: 0 4px 14px -2px rgba(16, 185, 129, 0.52);
+  }
+
+  .btn-neu-primary:active:not(:disabled) {
+    transform: scale(0.985);
+  }
+
+  /* Neutral secondary button */
+  .btn-neu-secondary {
+    background-color: var(--bg-surface-muted);
+    color: var(--text-primary);
+    border: 1px solid var(--border-subtle);
+    transition:
+      background-color var(--duration-fast) var(--ease-standard),
+      border-color var(--duration-fast) var(--ease-standard),
+      color var(--duration-fast) var(--ease-standard),
+      transform var(--duration-fast) var(--ease-standard);
+  }
+
+  .btn-neu-secondary:hover:not(:disabled) {
+    background-color: var(--bg-surface-hover);
+    border-color: var(--border-strong);
+  }
+
+  .btn-neu-secondary:active:not(:disabled) {
+    transform: scale(0.985);
+  }
+
+  /* Neutral muted container (tracks, nested wells, formula strips) */
+  .neu-well {
+    background-color: var(--bg-surface-muted);
+    border: 1px solid var(--border-subtle);
+  }
+
+  /* Accessible form control */
+  .neu-input {
+    background-color: var(--bg-surface);
+    color: var(--text-primary);
+    border: 1px solid var(--border-strong);
+    transition:
+      border-color var(--duration-fast) var(--ease-standard),
+      box-shadow var(--duration-fast) var(--ease-standard);
+  }
+
+  .neu-input::placeholder {
+    color: var(--text-muted);
+  }
+
+  .neu-input:focus {
+    border-color: #10b981;
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22);
+  }
+
+  /* Active emerald-to-cyan state pill (tabs, nav active indicator) */
+  .pill-glow-active {
+    background-image: var(--primary-gradient);
+    color: var(--text-on-primary);
+    font-weight: 600;
+  }
+
+  /* Amber streak & achievement pill */
+  .badge-amber {
+    background-color: var(--amber-bg);
+    border: 1px solid var(--amber-border);
+    color: var(--amber-text);
+  }
+
+  /* Countdown alert pill */
+  .countdown-pill {
+    background-color: var(--danger-bg);
+    color: var(--danger-text);
+    border: 1px solid var(--danger-border);
+  }
+
+  /* Icon container */
+  .neu-icon-socket {
+    background-color: var(--bg-surface-muted);
+    border: 1px solid var(--border-subtle);
+  }
+
+  /* Selected option choice in CBT & Question Bank */
+  .cbt-option-selected {
+    background-color: var(--success-bg);
+    border: 1.5px solid #10b981;
+    color: var(--text-primary);
+  }
+}
+
+/* Subtle 150–250ms compositor-only animations */
+@keyframes fadeUpIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-up {
+  animation: fadeUpIn 220ms var(--ease-standard) both;
+}
+
+.delay-75 {
+  animation-delay: 60ms;
+}
+
+.delay-150 {
+  animation-delay: 120ms;
+}
+
+.delay-225 {
+  animation-delay: 180ms;
+}
+
+@keyframes slideUpDrawer {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-slide-up {
+  animation: slideUpDrawer 220ms var(--ease-standard) both;
+}
+
+@keyframes skeletonShimmer {
+  0% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.55;
+  }
+}
+
+.skeleton-pulse {
+  background-color: var(--bg-surface-muted);
+  animation: skeletonShimmer 1.3s ease-in-out infinite;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle scrollbar styling */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.35);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(16, 185, 129, 0.55);
+}
+
+/* Data Saver Mode: disables transitions and shadows completely */
+html.data-saver * {
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html.data-saver .glass-panel-hover:hover {
+  transform: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

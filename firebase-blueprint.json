@@ -1,0 +1,348 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Private user account and academic preferences stored strictly per user.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "role": { "type": "string", "enum": ["student", "teacher", "admin"] },
+        "preferredLanguage": { "type": "string", "enum": ["om", "am", "en"] },
+        "gradeLevel": { "type": "number", "enum": [9, 10, 11, 12] },
+        "stream": { "type": "string", "enum": ["natural", "social"] },
+        "regionLanguage": { "type": "string", "enum": ["om", "am", "ti", "so", "other"] },
+        "onboardingCompleted": { "type": "boolean" },
+        "selectedSubjects": { "type": "array" },
+        "studyGoalHoursPerWeek": { "type": "number" },
+        "targetExamDate": { "type": "string", "maxLength": 32 },
+        "points": { "type": "number" },
+        "streak": { "type": "number" },
+        "examsCompleted": { "type": "number" },
+        "lastStudyDate": { "type": "string", "maxLength": 32 },
+        "notificationsEnabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "role", "preferredLanguage", "stream", "points", "streak", "examsCompleted", "notificationsEnabled", "createdAt", "updatedAt"]
+    },
+    "AdminMarker": {
+      "title": "Admin Marker",
+      "description": "Server-trusted admin membership marker document.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "grantedAt": { "type": "string", "format": "date-time" },
+        "grantedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["uid", "grantedAt", "grantedBy"]
+    },
+    "Subject": {
+      "title": "Subject",
+      "description": "Curriculum subject definition with trilingual titles and descriptions.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "stream": { "type": "string", "enum": ["natural", "social", "common", "general"] },
+        "grades": { "type": "array" },
+        "hasStreams": { "type": "boolean" },
+        "isPilot": { "type": "boolean" },
+        "isSat": { "type": "boolean" },
+        "regionSpecific": { "type": "boolean" },
+        "unitCount": { "type": "number" },
+        "titleEn": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "titleOm": { "type": "string", "maxLength": 100 },
+        "titleAm": { "type": "string", "maxLength": 100 },
+        "descriptionEn": { "type": "string", "maxLength": 400 },
+        "descriptionOm": { "type": "string", "maxLength": 400 },
+        "descriptionAm": { "type": "string", "maxLength": 400 },
+        "chaptersCount": { "type": "number" },
+        "order": { "type": "number" },
+        "active": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "stream", "titleEn", "chaptersCount", "order", "active", "updatedAt"]
+    },
+    "Lesson": {
+      "title": "Lesson",
+      "description": "Structured multilingual lesson with objectives, formulas, definitions, and study notes.",
+      "type": "object",
+      "properties": {
+        "subjectId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "gradeLevel": { "type": "number", "enum": [9, 10, 11, 12] },
+        "unitNumber": { "type": "number" },
+        "chapterNumber": { "type": "number" },
+        "chapterTitle": { "type": "string", "maxLength": 140 },
+        "topicTitle": { "type": "string", "maxLength": 140 },
+        "estimatedMinutes": { "type": "number" },
+        "titleEn": { "type": "string", "maxLength": 160 },
+        "titleOm": { "type": "string", "maxLength": 160 },
+        "titleAm": { "type": "string", "maxLength": 160 },
+        "summaryEn": { "type": "string", "maxLength": 4000 },
+        "summaryOm": { "type": "string", "maxLength": 4000 },
+        "summaryAm": { "type": "string", "maxLength": 4000 },
+        "formulas": { "type": "array" },
+        "contentSource": { "type": "string", "maxLength": 160 },
+        "aiGenerated": { "type": "boolean" },
+        "reviewStatus": { "type": "string", "enum": ["unreviewed", "verified", "rejected"] },
+        "approvedLanguages": { "type": "array" },
+        "authorId": { "type": "string", "maxLength": 128 },
+        "published": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["subjectId", "chapterNumber", "chapterTitle", "topicTitle", "estimatedMinutes", "titleEn", "summaryEn", "approvedLanguages", "authorId", "published", "updatedAt"]
+    },
+    "Question": {
+      "title": "Question",
+      "description": "Multilingual practice question bank item with review and publication workflow.",
+      "type": "object",
+      "properties": {
+        "sharedContentId": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "subjectId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "gradeLevel": { "type": "number", "enum": [9, 10, 11, 12] },
+        "unitNumber": { "type": "number" },
+        "chapter": { "type": "string", "maxLength": 120 },
+        "topic": { "type": "string", "maxLength": 120 },
+        "difficulty": { "type": "string", "enum": ["easy", "medium", "hard"] },
+        "questionType": { "type": "string", "enum": ["mcq", "true_false", "numerical"] },
+        "promptEn": { "type": "string", "maxLength": 1500 },
+        "promptOm": { "type": "string", "maxLength": 1500 },
+        "promptAm": { "type": "string", "maxLength": 1500 },
+        "optionsEn": { "type": "array" },
+        "optionsOm": { "type": "array" },
+        "optionsAm": { "type": "array" },
+        "correctAnswer": { "type": "string", "maxLength": 120 },
+        "explanationEn": { "type": "string", "maxLength": 1500 },
+        "explanationOm": { "type": "string", "maxLength": 1500 },
+        "explanationAm": { "type": "string", "maxLength": 1500 },
+        "approvedLanguages": { "type": "array" },
+        "sourceLabel": { "type": "string", "maxLength": 120 },
+        "aiGenerated": { "type": "boolean" },
+        "reviewStatus": { "type": "string", "enum": ["unreviewed", "verified", "rejected"] },
+        "esslceCoreTopic": { "type": "boolean" },
+        "pastPaperFrequency": { "type": "number" },
+        "verificationStatus": { "type": "string", "enum": ["pending", "verified", "rejected"] },
+        "publicationStatus": { "type": "string", "enum": ["draft", "published"] },
+        "authorId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sharedContentId", "subjectId", "chapter", "topic", "difficulty", "questionType", "promptEn", "correctAnswer", "explanationEn", "approvedLanguages", "sourceLabel", "verificationStatus", "publicationStatus", "authorId", "createdAt", "updatedAt"]
+    },
+    "ExamAttempt": {
+      "title": "Exam Attempt",
+      "description": "Student examination attempt with terminal-state locking after submission.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "examId": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "examTitle": { "type": "string", "maxLength": 160 },
+        "subjectId": { "type": "string", "maxLength": 64 },
+        "gradeLevel": { "type": "number", "enum": [9, 10, 11, 12] },
+        "mode": { "type": "string", "enum": ["full_mock", "subject", "topic", "practice", "micro_quiz", "unit_quiz", "semester_mid", "semester_final", "esslce_sim"] },
+        "language": { "type": "string", "enum": ["om", "am", "en"] },
+        "markingScheme": { "type": "string", "enum": ["standard", "negative_marking"] },
+        "status": { "type": "string", "enum": ["in_progress", "submitted"] },
+        "questionCount": { "type": "number" },
+        "answeredCount": { "type": "number" },
+        "correctCount": { "type": "number" },
+        "incorrectCount": { "type": "number" },
+        "unansweredCount": { "type": "number" },
+        "rawScore": { "type": "number" },
+        "scorePercent": { "type": "number" },
+        "durationSeconds": { "type": "number" },
+        "timeSpentSeconds": { "type": "number" },
+        "topicSummary": { "type": "array" },
+        "submittedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "examId", "examTitle", "subjectId", "mode", "language", "markingScheme", "status", "questionCount", "answeredCount", "correctCount", "incorrectCount", "unansweredCount", "rawScore", "scorePercent", "durationSeconds", "timeSpentSeconds", "createdAt"]
+    },
+    "StudyPlanItem": {
+      "title": "Study Plan Item",
+      "description": "Personal study schedule entry owned by a student.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subjectId": { "type": "string", "maxLength": 64 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "targetDate": { "type": "string", "maxLength": 32 },
+        "durationMinutes": { "type": "number" },
+        "priority": { "type": "string", "enum": ["low", "medium", "high"] },
+        "completed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "subjectId", "title", "targetDate", "durationMinutes", "priority", "completed", "createdAt", "updatedAt"]
+    },
+    "Bookmark": {
+      "title": "Bookmark",
+      "description": "Saved question or lesson bookmark owned by a student.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "targetType": { "type": "string", "enum": ["question", "lesson", "resource"] },
+        "subjectId": { "type": "string", "maxLength": 64 },
+        "title": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "targetId", "targetType", "subjectId", "title", "createdAt"]
+    },
+    "ResourceItem": {
+      "title": "Resource Item",
+      "description": "Curated educational library resource with licensing metadata.",
+      "type": "object",
+      "properties": {
+        "subjectId": { "type": "string", "maxLength": 64 },
+        "chapter": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "enum": ["notes", "formula_sheet", "revision_guide", "practice_pack", "video"] },
+        "titleEn": { "type": "string", "maxLength": 180 },
+        "titleOm": { "type": "string", "maxLength": 180 },
+        "titleAm": { "type": "string", "maxLength": 180 },
+        "descriptionEn": { "type": "string", "maxLength": 1000 },
+        "licenseLabel": { "type": "string", "maxLength": 120 },
+        "downloadAllowed": { "type": "boolean" },
+        "verified": { "type": "boolean" },
+        "resourceUrl": { "type": "string", "maxLength": 400 },
+        "authorId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["subjectId", "chapter", "category", "titleEn", "descriptionEn", "licenseLabel", "downloadAllowed", "verified", "authorId", "createdAt"]
+    },
+    "NotificationItem": {
+      "title": "Notification",
+      "description": "In-app notification owned by a user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "category": { "type": "string", "enum": ["exam", "study", "lesson", "result", "announcement", "account"] },
+        "title": { "type": "string", "maxLength": 160 },
+        "body": { "type": "string", "maxLength": 500 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "category", "title", "body", "read", "createdAt"]
+    },
+    "LeaderboardEntry": {
+      "title": "Leaderboard Entry",
+      "description": "Non-PII public ranking entry exposing only display name, stream, points, and streak.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "stream": { "type": "string", "enum": ["natural", "social"] },
+        "points": { "type": "number" },
+        "streak": { "type": "number" },
+        "examsCompleted": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "stream", "points", "streak", "examsCompleted", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "Audit Log",
+      "description": "Administrative and content moderation audit log.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorRole": { "type": "string", "enum": ["student", "teacher", "admin"] },
+        "action": { "type": "string", "maxLength": 100 },
+        "targetType": { "type": "string", "maxLength": 64 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "summary": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorRole", "action", "targetType", "targetId", "summary", "createdAt"]
+    },
+    "LessonProgress": {
+      "title": "Lesson Progress",
+      "description": "Per-user lesson completion tracking.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "lessonId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "subjectId": { "type": "string", "maxLength": 64 },
+        "gradeLevel": { "type": "number", "enum": [9, 10, 11, 12] },
+        "completed": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "lessonId", "subjectId", "completed", "updatedAt"]
+    },
+    "ExamConfig": {
+      "title": "Exam Config",
+      "description": "Admin-editable exam mode question counts and durations per grade.",
+      "type": "object",
+      "properties": {
+        "gradeLevel": { "type": "number", "enum": [9, 10, 11, 12] },
+        "mode": { "type": "string", "enum": ["full_mock", "subject", "topic", "practice", "micro_quiz", "unit_quiz", "semester_mid", "semester_final", "esslce_sim"] },
+        "subjectId": { "type": "string", "maxLength": 64 },
+        "titleEn": { "type": "string", "maxLength": 160 },
+        "questionCount": { "type": "number" },
+        "durationSeconds": { "type": "number" },
+        "active": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["gradeLevel", "mode", "subjectId", "titleEn", "questionCount", "durationSeconds", "active", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profiles isolated by owner UID or admin."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminMarker" },
+      "description": "Trusted administrator membership markers."
+    },
+    "/subjects/{subjectId}": {
+      "schema": { "$ref": "#/entities/Subject" },
+      "description": "Curriculum subjects with trilingual metadata."
+    },
+    "/lessons/{lessonId}": {
+      "schema": { "$ref": "#/entities/Lesson" },
+      "description": "Multilingual curriculum lessons."
+    },
+    "/questions/{questionId}": {
+      "schema": { "$ref": "#/entities/Question" },
+      "description": "Searchable multilingual practice question bank."
+    },
+    "/examAttempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/ExamAttempt" },
+      "description": "Student examination attempts and graded results."
+    },
+    "/studyPlans/{planId}": {
+      "schema": { "$ref": "#/entities/StudyPlanItem" },
+      "description": "Personal daily and weekly study schedules."
+    },
+    "/bookmarks/{bookmarkId}": {
+      "schema": { "$ref": "#/entities/Bookmark" },
+      "description": "Saved questions, lessons, and resources."
+    },
+    "/resources/{resourceId}": {
+      "schema": { "$ref": "#/entities/ResourceItem" },
+      "description": "Educational Resource Center items."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/NotificationItem" },
+      "description": "In-app notifications per user."
+    },
+    "/leaderboards/{userId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Non-PII public rankings and streaks."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Admin-readable activity and moderation audit trail."
+    },
+    "/lessonProgress/{progressId}": {
+      "schema": { "$ref": "#/entities/LessonProgress" },
+      "description": "Per-user lesson completion markers."
+    },
+    "/examConfigs/{configId}": {
+      "schema": { "$ref": "#/entities/ExamConfig" },
+      "description": "Admin-editable exam configurations for Grades 9-12."
+    }
+  }
+}

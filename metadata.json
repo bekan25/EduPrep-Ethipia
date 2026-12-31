@@ -1,0 +1,6 @@
+{
+  "name": "EduPrep Ethiopia",
+  "description": "Multilingual Grade 12 University Entrance Examination preparation platform in Afaan Oromoo, Amharic, and English with LMS, question bank, computer-based mock exams, analytics, study planner, and AI tutor.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
