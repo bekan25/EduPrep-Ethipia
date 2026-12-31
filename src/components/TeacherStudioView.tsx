@@ -64,7 +64,7 @@ export function TeacherStudioView({
   const [lessonSummaryEn, setLessonSummaryEn] = useState('');
   const [lessonFormulas, setLessonFormulas] = useState('');
 
-  const isStaff = profile.role === 'teacher' || profile.role === 'admin';
+  const isStaff = profile.role === 'teacher' || profile.role === 'reviewer' || profile.role === 'admin';
   if (!isStaff) {
     return (
       <div className="glass-panel rounded-2xl p-8 animate-fade-up">
@@ -192,7 +192,7 @@ export function TeacherStudioView({
         </div>
 
         <div className="neu-well inline-flex items-center gap-1 rounded-xl p-1">
-          {(['question', 'lesson', 'queue'] as const).map((k) => (
+          {(profile.role === 'reviewer' ? (['queue'] as const) : (['question', 'lesson', 'queue'] as const)).map((k) => (
             <button
               key={k}
               type="button"
