@@ -480,6 +480,8 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/assignments/$(incoming().assignmentId))
         && get(/databases/$(database)/documents/assignments/$(incoming().assignmentId)).data.classId == incoming().classId
         && get(/databases/$(database)/documents/assignments/$(incoming().assignmentId)).data.published == true
+        && incoming().teacherId == get(/databases/$(database)/documents/assignments/$(incoming().assignmentId)).data.teacherId
+        && submissionId == incoming().assignmentId + '_' + request.auth.uid
         && incoming().keys().hasOnly(['id', 'assignmentId', 'classId', 'teacherId', 'studentId', 'responseText', 'submittedAtMs', 'status']);
       allow update: if isVerified() && (
         (existing().studentId == request.auth.uid && existing().status == 'submitted'
