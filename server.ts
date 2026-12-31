@@ -566,16 +566,12 @@ async function requestAI(messages: AIMessage[], maxCompletionTokens = 650): Prom
   const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey) throw new Error('OPENROUTER_NOT_CONFIGURED');
 
-  // Use stable text-capable free models in order. The free router can occasionally
-  // select a provider that returns an empty completion, so retry with explicit models.
+  // Prefer OpenRouter's free router so it can choose an available free model.
+  // If a specific model is configured, try it once, then let the free router choose.
   const configuredModel = process.env.OPENROUTER_MODEL?.trim();
   const models = configuredModel && configuredModel !== 'openrouter/free'
-    ? [configuredModel, 'google/gemma-4-26b-a4b-it:free', 'nvidia/nemotron-3.5-lightning:free']
-    : [
-        'google/gemma-4-26b-a4b-it:free',
-        'nvidia/nemotron-3.5-lightning:free',
-        'google/gemma-4-31b-it:free',
-      ];
+    ? [configuredModel, 'openrouter/free']
+    : ['openrouter/free'];
 
   let lastError = 'OPENROUTER_REQUEST_FAILED';
   for (const model of [...new Set(models)]) {
@@ -602,7 +598,7 @@ async function requestAI(messages: AIMessage[], maxCompletionTokens = 650): Prom
               message?: { content?: string | Array<{ type?: string; text?: string }> | null };
               error?: { code?: string | number; message?: string };
             }>;
-            error?: { code?: string | number; message?: string };
+            error?: { code?: string | number; message?: string; metadata?: { error_type?: string; limit?: string } };
           }
         | null;
 
@@ -615,8 +611,15 @@ async function requestAI(messages: AIMessage[], maxCompletionTokens = 650): Prom
         });
         if (response.status === 401 || response.status === 403) throw new Error('OPENROUTER_AUTH_FAILED');
         if (response.status === 402) throw new Error('OPENROUTER_PAYMENT_REQUIRED');
-        if (response.status === 429) lastError = 'OPENROUTER_RATE_LIMITED';
-        else lastError = 'OPENROUTER_REQUEST_FAILED';
+        if (response.status === 429) {
+          const message = providerError?.message || '';
+          const errorType = providerError?.metadata?.error_type || '';
+          if (/free.*(daily|day)|daily.*free|free.model.*limit/i.test(message) ||
+              /free_model_daily_requests/i.test(errorType)) {
+            throw new Error('OPENROUTER_FREE_DAILY_LIMIT');
+          }
+          lastError = 'OPENROUTER_RATE_LIMITED';
+        } else lastError = 'OPENROUTER_REQUEST_FAILED';
         continue;
       }
 
@@ -661,8 +664,12 @@ function aiErrorResponse(error: unknown, res: Response, feature: 'tutor' | 'summ
     res.status(503).json({ error: 'The selected OpenRouter model or account requires credits. Set OPENROUTER_MODEL to openrouter/free and check your account limits.' });
     return;
   }
+  if (code === 'OPENROUTER_FREE_DAILY_LIMIT') {
+    res.status(429).json({ error: 'EduPrep AI free daily quota is exhausted. It will be available again after the OpenRouter daily limit resets. Please try again later.' });
+    return;
+  }
   if (code === 'OPENROUTER_RATE_LIMITED') {
-    res.status(429).json({ error: 'The free AI service has reached its usage limit. Please try again later.' });
+    res.status(429).json({ error: 'The selected free AI provider is temporarily busy. Please try again shortly.' });
     return;
   }
   console.error(`OpenRouter ${feature} request failed:`, code || 'unknown error');
