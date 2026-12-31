@@ -73,7 +73,7 @@ function formatTimer(seconds: number): string {
 }
 
 export function ExamCenterView({
-  profile: _profile,
+  profile,
   lang,
   t,
   onExamCompleted,
@@ -308,6 +308,8 @@ export function ExamCenterView({
         method: 'POST',
         body: JSON.stringify({
           examId: exam.id,
+          gradeLevel: profile.gradeLevel ?? 12,
+          stream: profile.stream,
           markingScheme,
           randomize: true,
           language: lang,
