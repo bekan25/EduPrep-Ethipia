@@ -35,8 +35,16 @@ function signingKey(secret: string, date: string) {
   return hmac(serviceKey, 'aws4_request');
 }
 
+// AWS SigV4 requires RFC 3986 encoding (including !'()*), not the
+// slightly more permissive encoding performed by encodeURIComponent.
+function awsEncode(value: string) {
+  return encodeURIComponent(value).replace(/[!'()*]/g, (char) =>
+    `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+}
+
 function encodeKey(key: string) {
-  return key.split('/').map(encodeURIComponent).join('/');
+  return key.split('/').map(awsEncode).join('/');
 }
 
 function timestamp(date = new Date()) {
@@ -44,7 +52,20 @@ function timestamp(date = new Date()) {
 }
 
 function canonicalPath(bucket: string, key: string) {
-  return `/${encodeURIComponent(bucket)}/${encodeKey(key)}`;
+  return `/${awsEncode(bucket)}/${encodeKey(key)}`;
+}
+
+function canonicalQueryString(params: Record<string, string>) {
+  // SigV4 sorts the encoded parameter names and values using bytewise
+  // lexical ordering. localeCompare() is locale-sensitive and is not valid here.
+  return Object.entries(params)
+    .map(([key, value]) => [awsEncode(key), awsEncode(value)] as const)
+    .sort(([keyA, valueA], [keyB, valueB]) =>
+      keyA < keyB ? -1 : keyA > keyB ? 1 :
+        valueA < valueB ? -1 : valueA > valueB ? 1 : 0,
+    )
+    .map(([key, value]) => `${key}=${value}`)
+    .join('&');
 }
 
 export async function putPrivateObject(key: string, body: Buffer, contentType: string) {
@@ -97,10 +118,7 @@ export function createPrivateDownloadUrl(key: string, filename: string, expiresI
     'response-content-disposition': `attachment; filename="${safeFilename}"`,
     'response-content-type': 'application/pdf',
   };
-  const canonicalQuery = Object.entries(params)
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
-    .join('&');
+  const canonicalQuery = canonicalQueryString(params);
   const canonicalRequest = ['GET', path, canonicalQuery, `host:${host}\n`, 'host', 'UNSIGNED-PAYLOAD'].join('\n');
   const stringToSign = ['AWS4-HMAC-SHA256', amzDate, scope, sha256(canonicalRequest)].join('\n');
   const signature = hmac(signingKey(cfg.secretAccessKey, date), stringToSign).toString('hex');
