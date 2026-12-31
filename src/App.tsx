@@ -608,28 +608,36 @@ export default function App() {
               </button>
             </div>
 
-            <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
-              <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                Explore
-              </p>
-              {visibleNav.map((item) => {
+            <nav className="flex-1 overflow-y-auto px-3 py-4">
+              {visibleNav.map((item, index) => {
                 const Icon = item.icon;
                 const active = route === item.id;
+                const showSectionLabel =
+                  index === 0 || item.section !== visibleNav[index - 1]?.section;
                 return (
-                  <button
+                  <div
                     key={item.id}
-                    type="button"
-                    aria-current={active ? 'page' : undefined}
-                    onClick={() => navigate(item.id)}
-                    className={`flex min-h-[44px] w-full items-center gap-3 rounded-[var(--radius-md)] px-3.5 text-sm transition-colors ${
-                      active
-                        ? 'pill-glow-active'
-                        : 'font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--text-primary)]'
-                    }`}
+                    className={showSectionLabel && index > 0 ? 'mt-4 border-t border-[var(--border-subtle)] pt-3' : ''}
                   >
-                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span className="truncate">{item.label}</span>
-                  </button>
+                    {showSectionLabel && (
+                      <p className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                        {item.section === 'primary' ? 'Study' : 'More'}
+                      </p>
+                    )}
+                    <button
+                      type="button"
+                      aria-current={active ? 'page' : undefined}
+                      onClick={() => navigate(item.id)}
+                      className={`flex min-h-[44px] w-full items-center gap-3 rounded-[var(--radius-md)] px-3.5 text-sm transition-colors ${
+                        active
+                          ? 'pill-glow-active'
+                          : 'font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span className="truncate">{item.label}</span>
+                    </button>
+                  </div>
                 );
               })}
             </nav>
@@ -692,28 +700,39 @@ export default function App() {
               </button>
             </div>
 
-            <nav className="flex-1 overflow-y-auto px-2.5 py-4 space-y-1">
-              {visibleNav.map((item) => {
+            <nav className="flex-1 overflow-y-auto px-2.5 py-4">
+              {visibleNav.map((item, index) => {
                 const Icon = item.icon;
                 const active = route === item.id;
+                const showSectionLabel =
+                  index === 0 || item.section !== visibleNav[index - 1]?.section;
                 return (
-                  <button
+                  <div
                     key={item.id}
-                    type="button"
-                    aria-current={active ? 'page' : undefined}
-                    title={sidebarCollapsed ? item.label : undefined}
-                    onClick={() => navigate(item.id)}
-                    className={`flex min-h-[44px] w-full items-center rounded-[var(--radius-md)] text-sm transition-colors ${
-                      sidebarCollapsed ? 'justify-center px-2' : 'gap-3 px-3.5'
-                    } ${
-                      active
-                        ? 'pill-glow-active'
-                        : 'font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--text-primary)]'
-                    }`}
+                    className={showSectionLabel && index > 0 ? 'mt-4 border-t border-[var(--border-subtle)] pt-3' : ''}
                   >
-                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
-                  </button>
+                    {showSectionLabel && !sidebarCollapsed && (
+                      <p className="px-3.5 pb-2 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                        {item.section === 'primary' ? 'Study' : 'More'}
+                      </p>
+                    )}
+                    <button
+                      type="button"
+                      aria-current={active ? 'page' : undefined}
+                      title={sidebarCollapsed ? item.label : undefined}
+                      onClick={() => navigate(item.id)}
+                      className={`flex min-h-[44px] w-full items-center rounded-[var(--radius-md)] text-sm transition-colors ${
+                        sidebarCollapsed ? 'justify-center px-2' : 'gap-3 px-3.5'
+                      } ${
+                        active
+                          ? 'pill-glow-active'
+                          : 'font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+                    </button>
+                  </div>
                 );
               })}
             </nav>
