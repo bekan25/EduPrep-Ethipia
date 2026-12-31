@@ -6,7 +6,7 @@ function decodeEntities(value: string): string {
 
 function normalizeMarkdown(value: string): string {
   return decodeEntities(value)
-    .replace(/\\\\?\*\\\\?\*/g, '**')
+    .replace(/\\\\?\*\\?\*/g, '**')
     .replace(/\\\\_/g, '_')
     .replace(/\\\\#/g, '#')
     .replace(/\\\\\|/g, '|')
@@ -14,7 +14,7 @@ function normalizeMarkdown(value: string): string {
     .replace(/\s+(---)\s+/g, '\n$1\n')
     .replace(/\s+(\d+[.)]\s+)/g, '\n$1')
     .replace(/\s+([-*•]\s+)/g, '\n$1')
-    .replace(/\s{2,}/g, ' ')
+    .replace(/[ \t]{2,}/g, ' ')
     .trim();
 }
 
