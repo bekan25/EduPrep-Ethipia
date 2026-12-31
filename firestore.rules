@@ -266,7 +266,7 @@ service cloud.firestore {
 
     function isValidAuditLog(data) {
       return data.actorUid is string && data.actorUid.size() >= 1 && data.actorUid.size() <= 128
-        && data.actorRole in ['student', 'teacher', 'admin']
+        && data.actorRole in ['student', 'teacher', 'reviewer', 'admin']
         && data.action is string && data.action.size() >= 1 && data.action.size() <= 100
         && data.targetType is string && data.targetType.size() >= 1 && data.targetType.size() <= 64
         && data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128
