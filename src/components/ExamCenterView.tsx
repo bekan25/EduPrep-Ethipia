@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import type { TranslationStrings } from '../i18n/translations.ts';
 import { apiFetch } from '../lib/apiClient.ts';
+import { flushOfflineExamSaves, queueOfflineExamSave } from '../lib/offlineExamSync.ts';
 import {
   getOfflinePacks,
   removeOfflinePack,
@@ -200,6 +201,12 @@ export function ExamCenterView({
         setSaveState('error');
       }
     } catch {
+      await queueOfflineExamSave({
+        sessionId: sess.sessionId,
+        answers: { ...answersRef.current },
+        flaggedIds: [...flaggedRef.current],
+        updatedAtMs: Date.now(),
+      });
       setSaveState('error');
     }
   }, []);
@@ -272,6 +279,13 @@ export function ExamCenterView({
 
   useEffect(() => {
     const onOnline = () => {
+      void flushOfflineExamSaves(async (pending) => {
+        const response = await apiFetch(`/api/exams/session/${pending.sessionId}/save`, {
+          method: 'POST',
+          body: JSON.stringify({ answers: pending.answers, flaggedIds: pending.flaggedIds }),
+        });
+        return response.ok || response.status === 404 || response.status === 409;
+      });
       if (session) {
         void persistToServer(session);
       } else if (result && cloudSaveState === 'error') {
