@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import express, { type Express, type Response } from 'express';
 import { cert, getApps, initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
-import { getStorage } from 'firebase-admin/storage';
+import { createPrivateDownloadUrl, isR2Configured, putPrivateObject } from './r2Storage.ts';
 import { verifyFirebaseToken, type AuthenticatedRequest } from './authMiddleware.ts';
 import { firestoreDatabaseId, projectId } from './authMiddleware.ts';
 
@@ -30,11 +30,9 @@ function getAdminServices() {
       privateKey: account.private_key.replace(/\\n/g, '\n'),
     }),
     projectId: account.project_id || projectId,
-    storageBucket: 'gen-lang-client-0779915032.firebasestorage.app',
   }, name);
   return {
     db: getFirestore(app, firestoreDatabaseId),
-    bucket: getStorage(app).bucket(),
   };
 }
 
@@ -114,15 +112,11 @@ export function registerAdminMaterialRoutes(app: Express) {
         return;
       }
       try {
-        const { db, bucket } = getAdminServices();
+        const { db } = getAdminServices();
         const id = crypto.randomUUID();
         const storagePath = `study-materials/grade-${gradeLevel}/${stream}/${subjectId}/${id}.pdf`;
-        const object = bucket.file(storagePath);
-        await object.save(file, {
-          resumable: false,
-          validation: 'crc32c',
-          metadata: { contentType: 'application/pdf', cacheControl: 'private, max-age=0, no-transform' },
-        });
+        if (!isR2Configured()) throw new Error('R2_NOT_CONFIGURED');
+        await putPrivateObject(storagePath, file, 'application/pdf');
         const published = publicationStatus === 'published';
         const record = {
           subjectId, gradeLevel, stream, chapter, category, titleEn,
@@ -131,7 +125,12 @@ export function registerAdminMaterialRoutes(app: Express) {
           storagePath, authorId: req.auth!.uid,
           createdAt: new Date(), updatedAt: new Date(),
         };
-        await db.collection('resources').doc(id).set(record);
+        try {
+          await db.collection('resources').doc(id).set(record);
+        } catch (error) {
+          console.error('Study material metadata save failed after R2 upload:', error);
+          throw new Error('MATERIAL_METADATA_SAVE_FAILED');
+        }
         await db.collection('auditLogs').add({
           actorUid: req.auth!.uid,
           actorRole: 'admin',
@@ -146,10 +145,10 @@ export function registerAdminMaterialRoutes(app: Express) {
         console.error('Admin study material upload failed:', error);
         const code = error instanceof Error ? error.message : '';
         if (code.startsWith('MATERIALS_FIREBASE_')) {
-          res.status(503).json({ error: 'Study material storage is not configured. Check the preview Firebase service-account and Storage bucket.' });
+          res.status(503).json({ error: 'Study material storage is not configured. Check the R2 environment variables in the preview service.' });
           return;
         }
-        res.status(503).json({ error: 'PDF upload failed. Check Firebase Storage access and try again.' });
+        res.status(503).json({ error: 'PDF upload failed. Check Cloudflare R2 credentials, bucket access, and try again.' });
       }
     },
   );
@@ -186,13 +185,13 @@ export function registerAdminMaterialRoutes(app: Express) {
     }
   });
 
-  app.get('/api/resources/:resourceId/download', async (req: AuthenticatedRequest, res: Response) => {
+  app.get('/api/resources/:resourceId/download', verifyFirebaseToken, async (req: AuthenticatedRequest, res: Response) => {
     if (!req.auth?.uid || !req.auth.emailVerified) {
       res.status(401).json({ error: 'Please sign in with a verified account.' });
       return;
     }
     try {
-      const { db, bucket } = getAdminServices();
+      const { db } = getAdminServices();
       const [materialSnap, profileSnap] = await Promise.all([
         db.collection('resources').doc(req.params.resourceId).get(),
         db.collection('users').doc(req.auth.uid).get(),
@@ -213,15 +212,13 @@ export function registerAdminMaterialRoutes(app: Express) {
         res.status(403).json({ error: 'This material is not assigned to your grade or stream.' });
         return;
       }
-      const [url] = await bucket.file(material.storagePath).getSignedUrl({
-        action: 'read',
-        expires: Date.now() + 10 * 60 * 1000,
-        responseDisposition: `attachment; filename="${String(material.titleEn || 'study-material').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80)}.pdf"`,
-      });
+      if (!isR2Configured()) throw new Error('R2_NOT_CONFIGURED');
+      const filename = `${String(material.titleEn || 'study-material').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80)}.pdf`;
+      const url = createPrivateDownloadUrl(material.storagePath, filename, 600);
       res.json({ url, expiresInSeconds: 600 });
     } catch (error) {
       console.error('Study material download link failed:', error);
-      res.status(503).json({ error: 'The download is temporarily unavailable.' });
+      res.status(503).json({ error: 'The download is temporarily unavailable. Check the R2 configuration.' });
     }
   });
 }
