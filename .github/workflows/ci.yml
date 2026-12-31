@@ -32,5 +32,8 @@ jobs:
       - name: Unit tests
         run: npm run test
 
+      - name: Firestore security rules emulator tests
+        run: npx --yes firebase-tools emulators:exec --only firestore --project demo-eduprep "npm run test:rules"
+
       - name: Production build
         run: npm run build
