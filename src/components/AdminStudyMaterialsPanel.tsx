@@ -8,7 +8,7 @@ interface MaterialRecord {
   titleEn: string;
   subjectId: string;
   gradeLevel: GradeLevel;
-  stream: StudyStream;
+  stream: StudyStream | 'common';
   chapter: string;
   category: string;
   publicationStatus: 'draft' | 'published';
@@ -48,7 +48,7 @@ async function adminRequest(path: string, init: RequestInit = {}) {
 
 export function AdminStudyMaterialsPanel({ profile, onDataRefreshed }: Props) {
   const [grade, setGrade] = useState<GradeLevel>(12);
-  const [stream, setStream] = useState<StudyStream>('natural');
+  const [stream, setStream] = useState<StudyStream | 'common'>('natural');
   const [subjectId, setSubjectId] = useState('math');
   const [title, setTitle] = useState('');
   const [chapter, setChapter] = useState('');
@@ -73,7 +73,7 @@ export function AdminStudyMaterialsPanel({ profile, onDataRefreshed }: Props) {
   useEffect(() => { void loadMaterials(); }, []);
 
   const availableSubjects = SUBJECTS.filter((subject) =>
-    subject.stream === 'common' || subject.stream === stream,
+    stream === 'common' ? subject.stream === 'common' : subject.stream === 'common' || subject.stream === stream,
   );
 
   const handleUpload = async (event: FormEvent) => {
@@ -146,9 +146,10 @@ export function AdminStudyMaterialsPanel({ profile, onDataRefreshed }: Props) {
             </select>
           </label>
           <label className="space-y-1 text-sm font-medium">Stream
-            <select value={stream} onChange={(e) => { const next = e.target.value as StudyStream; setStream(next); const first = SUBJECTS.find((s) => s.stream === next); if (first) setSubjectId(first.id); }} className="neu-input w-full rounded-xl p-3">
+            <select value={stream} onChange={(e) => { const next = e.target.value as StudyStream | 'common'; setStream(next); const first = SUBJECTS.find((s) => s.stream === next); if (first) setSubjectId(first.id); }} className="neu-input w-full rounded-xl p-3">
               <option value="natural">Natural Science</option>
               <option value="social">Social Science</option>
+              <option value="common">Both streams (common subjects)</option>
             </select>
           </label>
           <label className="space-y-1 text-sm font-medium">Subject
