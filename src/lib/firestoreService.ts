@@ -1144,6 +1144,11 @@ export async function submitClassAssignment(student: UserProfile, assignment: Cl
   const record: AssignmentSubmission = { id, assignmentId: assignment.id, classId: assignment.classId, teacherId: assignment.teacherId, studentId: student.uid, responseText: response, submittedAtMs: Date.now(), status: 'submitted' };
   await setDoc(doc(db, 'assignmentSubmissions', id), record); return record;
 }
+export async function fetchTeacherEnrollments(teacherId: string): Promise<ClassEnrollment[]> {
+  const snap = await getDocs(query(collection(db, 'enrollments'), where('teacherId', '==', teacherId), limit(500)));
+  return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ClassEnrollment, 'id'>) }));
+}
+
 export async function fetchTeacherSubmissions(teacherId: string): Promise<AssignmentSubmission[]> {
   const snap = await getDocs(query(collection(db, 'assignmentSubmissions'), where('teacherId', '==', teacherId), limit(200)));
   return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<AssignmentSubmission, 'id'>) }));
