@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import type { Express, Response } from 'express';
+import express, { type Express, type Response } from 'express';
 import { cert, getApps, initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
@@ -89,9 +89,8 @@ export function registerAdminMaterialRoutes(app: Express) {
     },
     async (req: AuthenticatedRequest, res: Response, next) => {
       if (!(await requireAdmin(req, res))) return;
-      next();
+      express.raw({ type: 'application/pdf', limit: '20mb' })(req, res, next);
     },
-    // express.raw is installed per route so PDFs are never parsed as JSON or stored in memory by the browser SDK.
     async (req: AuthenticatedRequest, res: Response) => {
       const file = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
       if (!file.length || file.length > MAX_PDF_BYTES || file.subarray(0, 5).toString('ascii') !== '%PDF-') {
