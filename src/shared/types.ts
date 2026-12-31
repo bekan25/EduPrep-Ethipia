@@ -99,6 +99,14 @@ export interface ClassAssignment {
   published: boolean;
 }
 
+export interface ClassEnrollment {
+  id: string; classId: string; studentId: string; teacherId: string; joinCode: string; joinedAtMs: number;
+}
+export interface AssignmentSubmission {
+  id: string; assignmentId: string; classId: string; teacherId: string; studentId: string;
+  responseText: string; submittedAtMs: number; status: 'submitted' | 'graded';
+  grade?: number; feedback?: string; gradedAtMs?: number;
+}
 export interface Lesson {
   id: string;
   subjectId: string;
