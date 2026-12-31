@@ -48,7 +48,7 @@ function encodeKey(key: string) {
 }
 
 function timestamp(date = new Date()) {
-  return date.toISOString().replace(/[:-]|\\.\\d{3}/g, '');
+  return date.toISOString().replace(/[:-]|\.\d{3}/g, '');
 }
 
 function canonicalPath(bucket: string, key: string) {
@@ -76,11 +76,11 @@ export async function putPrivateObject(key: string, body: Buffer, contentType: s
   const host = `${cfg.accountId}.r2.cloudflarestorage.com`;
   const path = canonicalPath(cfg.bucket, key);
   const payloadHash = sha256(body);
-  const canonicalHeaders = `content-type:${contentType}\\nhost:${host}\\nx-amz-content-sha256:${payloadHash}\\nx-amz-date:${amzDate}\\n`;
+  const canonicalHeaders = `content-type:${contentType}\nhost:${host}\nx-amz-content-sha256:${payloadHash}\nx-amz-date:${amzDate}\n`;
   const signedHeaders = 'content-type;host;x-amz-content-sha256;x-amz-date';
-  const canonicalRequest = ['PUT', path, '', canonicalHeaders, signedHeaders, payloadHash].join('\\n');
+  const canonicalRequest = ['PUT', path, '', canonicalHeaders, signedHeaders, payloadHash].join('\n');
   const scope = `${date}/${REGION}/${SERVICE}/aws4_request`;
-  const stringToSign = ['AWS4-HMAC-SHA256', amzDate, scope, sha256(canonicalRequest)].join('\\n');
+  const stringToSign = ['AWS4-HMAC-SHA256', amzDate, scope, sha256(canonicalRequest)].join('\n');
   const signature = hmac(signingKey(cfg.secretAccessKey, date), stringToSign).toString('hex');
   const authorization = `AWS4-HMAC-SHA256 Credential=${cfg.accessKeyId}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`;
   const response = await fetch(`${cfg.endpoint}${path}`, {
@@ -119,8 +119,8 @@ export function createPrivateDownloadUrl(key: string, filename: string, expiresI
     'response-content-type': 'application/pdf',
   };
   const canonicalQuery = canonicalQueryString(params);
-  const canonicalRequest = ['GET', path, canonicalQuery, `host:${host}\\n`, 'host', 'UNSIGNED-PAYLOAD'].join('\\n');
-  const stringToSign = ['AWS4-HMAC-SHA256', amzDate, scope, sha256(canonicalRequest)].join('\\n');
+  const canonicalRequest = ['GET', path, canonicalQuery, `host:${host}\n`, 'host', 'UNSIGNED-PAYLOAD'].join('\n');
+  const stringToSign = ['AWS4-HMAC-SHA256', amzDate, scope, sha256(canonicalRequest)].join('\n');
   const signature = hmac(signingKey(cfg.secretAccessKey, date), stringToSign).toString('hex');
   return `${cfg.endpoint}${path}?${canonicalQuery}&X-Amz-Signature=${signature}`;
 }
