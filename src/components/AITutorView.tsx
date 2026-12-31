@@ -135,6 +135,24 @@ export function AITutorView({
 
   return (
     <div className="space-y-5 animate-fade-up">
+      <section className="relative overflow-hidden rounded-2xl border border-blue-400/25 bg-gradient-to-r from-[#102b69] via-[#183b86] to-[#312b79] p-5 shadow-lg sm:p-7">
+        <div className="pointer-events-none absolute -right-10 -top-14 h-48 w-48 rounded-full bg-cyan-300/10 blur-3xl" />
+        <div className="relative flex items-start gap-3 sm:gap-4">
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-white/15 bg-white/10 text-cyan-200">
+            <Sparkles className="h-6 w-6" aria-hidden="true" />
+          </span>
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-cyan-200">EduPrep intelligent learning</p>
+            <h2 className="mt-1 text-xl font-extrabold text-white sm:text-2xl">Your personal AI Tutor</h2>
+            <p className="mt-1 max-w-2xl text-sm leading-relaxed text-blue-100">Learn difficult topics step by step, ask follow-up questions, and prepare for your exams in Afaan Oromoo, Amharic, or English.</p>
+            <div className="mt-3 flex flex-wrap gap-2 text-[11px] font-semibold text-white/90">
+              <span className="rounded-full border border-white/15 bg-white/10 px-3 py-1">Concept explanations</span>
+              <span className="rounded-full border border-white/15 bg-white/10 px-3 py-1">Exam practice</span>
+              <span className="rounded-full border border-white/15 bg-white/10 px-3 py-1">3 languages</span>
+            </div>
+          </div>
+        </div>
+      </section>
       <SectionHeader
         title={t.tutor.title}
         subtitle={t.tutor.subtitle}
