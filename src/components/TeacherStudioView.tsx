@@ -168,12 +168,12 @@ export function TeacherStudioView({
     }
   };
 
-  const handleReview = async (id: string) => {
+  const handleReview = async (id: string, decision: 'verified' | 'rejected') => {
     setErrorMsg(null);
     setStatusMsg(null);
     try {
-      await onReviewQuestion(id, 'verified', 'published');
-      setStatusMsg('Question verified and published.');
+      await onReviewQuestion(id, decision, decision === 'verified' ? 'published' : 'draft');
+      setStatusMsg(decision === 'verified' ? 'Question verified and published.' : 'Question rejected and returned to draft.');
     } catch {
       setErrorMsg('Could not update question verification status.');
     }
@@ -381,7 +381,7 @@ export function TeacherStudioView({
                 <th className="px-4 py-3.5">Subject</th>
                 <th className="px-4 py-3.5">Prompt</th>
                 <th className="px-4 py-3.5">Status</th>
-                {profile.role === 'admin' && <th className="px-4 py-3.5 text-right">Action</th>}
+                {(profile.role === 'admin' || profile.role === 'reviewer') && <th className="px-4 py-3.5 text-right">Review</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200/70 dark:divide-white/[0.07]">
@@ -393,16 +393,25 @@ export function TeacherStudioView({
                   <td className="px-4 py-3 text-xs capitalize text-slate-500 dark:text-[#94A3B8]">
                     {q.verificationStatus} · {q.publicationStatus}
                   </td>
-                  {profile.role === 'admin' && (
+                  {(profile.role === 'admin' || profile.role === 'reviewer') && (
                     <td className="px-4 py-3 text-right">
-                      {q.authorId !== 'system-seed' && (
-                        <button
-                          type="button"
-                          onClick={() => void handleReview(q.id)}
-                          className="text-xs font-semibold text-emerald-700 hover:underline dark:text-[#34D399]"
-                        >
-                          Verify &amp; publish
-                        </button>
+                      {q.authorId !== 'system-seed' && q.verificationStatus === 'pending' && (
+                        <div className="flex justify-end gap-3">
+                          <button
+                            type="button"
+                            onClick={() => void handleReview(q.id, 'verified')}
+                            className="text-xs font-semibold text-emerald-700 hover:underline dark:text-[#34D399]"
+                          >
+                            Verify &amp; publish
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleReview(q.id, 'rejected')}
+                            className="text-xs font-semibold text-rose-700 hover:underline dark:text-rose-300"
+                          >
+                            Reject
+                          </button>
+                        </div>
                       )}
                     </td>
                   )}
