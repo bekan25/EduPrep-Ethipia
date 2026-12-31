@@ -596,7 +596,7 @@ app.post('/api/ai/tutor', verifyFirebaseToken, async (req: AuthenticatedRequest,
 
   const { prompt, language, subject, questionContext, history } = parsed.data;
   const systemInstruction = [
-    'You are the EduPrep Ethiopia Grade 12 Academic Tutor preparing students for university entrance examinations.',
+    'You are the EduPrep Ethiopia academic tutor supporting Ethiopian students in Grades 9–12.',
     LANG_DIRECTIVES[language],
     'Provide structured, step-by-step explanations for Mathematics, Physics, Chemistry, Biology, English, Aptitude, History, Geography, and Economics.',
     'Honesty rule: Never fabricate official Ethiopian Ministry of Education exam questions, pass marks, exam dates, or citations. If uncertain about an official policy fact, say so clearly.',
@@ -664,7 +664,7 @@ app.post('/api/ai/summary', verifyFirebaseToken, async (req: AuthenticatedReques
   try {
     const interaction = await ai.interactions.create({
       model: 'gemini-helium',
-      input: `Create a concise Grade 12 revision summary for Subject: ${subject}, Topic: ${topic}. Include: 1) Core concepts (3-5 bullets), 2) Key formulas or definitions, 3) Two common exam mistakes to avoid, and 4) One self-check question with solution.`,
+      input: `Create a concise revision summary for an Ethiopian student in Grades 9–12 for Subject: ${subject}, Topic: ${topic}. Include: 1) Core concepts (3-5 bullets), 2) Key formulas or definitions, 3) Two common exam mistakes to avoid, and 4) One self-check question with solution.`,
       system_instruction: `You are an EduPrep Ethiopia academic educator. ${LANG_DIRECTIVES[language]} Do not fabricate official government exam claims.`,
       generation_config: { thinking_level: 'low' },
       store: false,
