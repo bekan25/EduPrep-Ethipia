@@ -107,7 +107,7 @@ export function registerAdminMaterialRoutes(app: Express) {
       const category = safeText(req.header('x-material-category'), 40);
       const publicationStatus = req.header('x-material-status') === 'published' ? 'published' : 'draft';
       const licenseLabel = safeText(req.header('x-material-license'), 120) || 'EduPrep study material';
-      if (![9, 10, 11, 12].includes(gradeLevel) || !['natural', 'social'].includes(stream || '') ||
+      if (![9, 10, 11, 12].includes(gradeLevel) || !['natural', 'social', 'common'].includes(stream || '') ||
         !/^[a-z][a-z0-9_-]{1,39}$/.test(subjectId) || !titleEn || !chapter ||
         !['notes', 'formula_sheet', 'revision_guide', 'practice_pack', 'video'].includes(category)) {
         res.status(400).json({ error: 'Complete grade, stream, subject, title, chapter, and material type.' });
@@ -176,7 +176,7 @@ export function registerAdminMaterialRoutes(app: Express) {
           const data = item as Record<string, unknown>;
           return data.publicationStatus === 'published' &&
             data.gradeLevel === grade &&
-            data.stream === stream;
+            (data.stream === stream || data.stream === 'common');
         })
         .map((item) => ({ ...(item as Record<string, unknown>), storagePath: undefined }));
       res.json({ materials });
