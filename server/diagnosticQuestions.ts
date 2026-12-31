@@ -1,6 +1,6 @@
 import { cert, getApp, getApps, initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
-import { projectId } from './authMiddleware.ts';
+import { firestoreDatabaseId, projectId } from './authMiddleware.ts';
 import { CURRICULUM_SUBJECT_CATALOG } from '../src/shared/curriculum.ts';
 import type { GradeLevel, QuestionItem, StudyStream } from '../src/shared/types.ts';
 
@@ -32,7 +32,9 @@ function getDiagnosticFirestore() {
     projectId: serviceAccount.project_id || projectId,
   }, appName);
 
-  return getFirestore(app);
+  // This Firebase project uses a named Firestore database. Using the default
+  // database here causes gRPC NOT_FOUND even when the configured database exists.
+  return getFirestore(app, firestoreDatabaseId);
 }
 
 export async function loadVerifiedDiagnosticQuestions(
