@@ -33,6 +33,22 @@ export default defineConfig(() => {
     optimizeDeps: {
       include: ['react', 'react-dom', 'react-dom/client', 'lucide-react'],
     },
+    build: {
+      // Keep the first screen lightweight on low-memory Android devices.
+      // Route-level lazy imports remain intact; large shared dependencies
+      // are split so the browser does not parse one oversized entry chunk.
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              { name: 'firebase', test: /node_modules\\/(firebase|@firebase)\\//, priority: 30 },
+              { name: 'charts', test: /node_modules\\/(recharts|d3-[^/]+)\\//, priority: 20 },
+              { name: 'vendor', test: /node_modules\\//, priority: 10 },
+            ],
+          },
+        },
+      },
+    },
     resolve: {
       dedupe: ['react', 'react-dom'],
       alias: {
