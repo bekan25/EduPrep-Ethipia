@@ -36,7 +36,7 @@ export function calculateTopicMastery(evidence: TopicEvidence[], nowMs = Date.no
     const key = item.subjectId + '::' + item.topicId;
     groups.set(key, [...(groups.get(key) ?? []), item]);
   }
-  return [...groups.values()].map((items) => {
+  return [...groups.values()].map((items): TopicMastery => {
     const latest = Math.max(...items.map((item) => item.answeredAtMs));
     let weightedCorrect = 1.5;
     let weightedTotal = 3;
