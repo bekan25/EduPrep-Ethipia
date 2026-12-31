@@ -418,7 +418,7 @@ service cloud.firestore {
 
     // Question bank (published readable by signed-in users, teacher/admin manage)
     match /questions/{questionId} {
-      allow get: if isValidId(questionId) && isSignedIn() && (resource.data.publicationStatus == 'published' || isTeacher());
+      allow get: if isValidId(questionId) && isSignedIn() && ((resource.data.publicationStatus == 'published' && resource.data.verificationStatus == 'verified') || isTeacher());
       allow list: if isSignedIn() && (resource.data.publicationStatus == 'published' || isTeacher());
       allow create: if isValidId(questionId) && isTeacher() && isValidQuestion(incoming())
         && incoming().authorId == request.auth.uid
