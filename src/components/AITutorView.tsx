@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Send, Sparkles, Trash2 } from 'lucide-react';
+import { FileText, Paperclip, Send, Sparkles, Trash2, X } from 'lucide-react';
 import type { TranslationStrings } from '../i18n/translations.ts';
 import { apiFetch } from '../lib/apiClient.ts';
 import type { Language, Subject } from '../shared/types.ts';
@@ -34,7 +34,7 @@ export function AITutorView({
   const [contextNote, setContextNote] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [loading, setLoading] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);\n  const [documentFile, setDocumentFile] = useState<File | null>(null);\n  const fileInputRef = useRef<HTMLInputElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -54,23 +54,34 @@ export function AITutorView({
     const trimmed = promptText.trim();
     if (!trimmed || loading) return;
     setErrorMsg(null);
-    const userMsg: ChatMessage = { id: `u-${Date.now()}`, role: 'user', text: trimmed };
+    const userMsg: ChatMessage = { id: `u-${Date.now()}`, role: 'user', text: documentFile ? `📄 ${documentFile.name}\\n${trimmed}` : trimmed };
     const nextHistory = [...messages, userMsg].slice(-8);
     setMessages(nextHistory);
     setInput('');
     setLoading(true);
 
     try {
-      const res = await apiFetch('/api/ai/tutor', {
-        method: 'POST',
-        body: JSON.stringify({
-          prompt: trimmed,
-          language: tutorLang,
-          subject,
-          questionContext: contextNote || undefined,
-          history: nextHistory.slice(-6).map((m) => ({ role: m.role, text: m.text })),
-        }),
-      });
+      const res = documentFile
+        ? await apiFetch('/api/ai/tutor/document', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/pdf',
+              'X-Document-Question': trimmed,
+              'X-Document-Subject': subject,
+              'X-Document-Language': tutorLang,
+            },
+            body: documentFile,
+          })
+        : await apiFetch('/api/ai/tutor', {
+            method: 'POST',
+            body: JSON.stringify({
+              prompt: trimmed,
+              language: tutorLang,
+              subject,
+              questionContext: contextNote || undefined,
+              history: nextHistory.slice(-6).map((m) => ({ role: m.role, text: m.text })),
+            }),
+          });
       const data = (await res.json()) as { reply?: string; error?: string };
       if (!res.ok || !data.reply) {
         setErrorMsg(data.error || 'Unable to reach the AI tutor right now.');
@@ -218,6 +229,53 @@ export function AITutorView({
               Context: {contextNote}
             </p>
           )}
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <input
+              ref={fileInputRef}
+              id="tutor-pdf-upload"
+              type="file"
+              accept="application/pdf,.pdf"
+              className="sr-only"
+              disabled={loading}
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (!file) return;
+                const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+                if (!isPdf) {
+                  setErrorMsg('Please choose a PDF document.');
+                  event.target.value = '';
+                  return;
+                }
+                if (file.size > 8 * 1024 * 1024) {
+                  setErrorMsg('PDF is too large. Maximum file size is 8 MB.');
+                  event.target.value = '';
+                  return;
+                }
+                setErrorMsg(null);
+                setDocumentFile(file);
+              }}
+            />
+            <label
+              htmlFor="tutor-pdf-upload"
+              className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-3 py-2 text-xs font-semibold text-[var(--text-secondary)] transition hover:border-[var(--text-accent)]"
+            >
+              <Paperclip className="h-4 w-4" aria-hidden="true" />
+              Attach textbook PDF
+            </label>
+            {documentFile && (
+              <span className="inline-flex max-w-full items-center gap-2 rounded-xl border border-cyan-500/20 bg-cyan-500/5 px-3 py-2 text-xs text-[var(--text-secondary)]">
+                <FileText className="h-4 w-4 shrink-0 text-cyan-600" aria-hidden="true" />
+                <span className="max-w-[190px] truncate">{documentFile.name}</span>
+                <span className="shrink-0 text-[var(--text-muted)]">{(documentFile.size / (1024 * 1024)).toFixed(1)} MB</span>
+                <button type="button" aria-label="Remove PDF" onClick={() => {
+                  setDocumentFile(null);
+                  if (fileInputRef.current) fileInputRef.current.value = '';
+                }} className="rounded-full p-1 hover:bg-[var(--bg-surface)]">
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </span>
+            )}
+          </div>
           <div className="flex items-center gap-2.5">
             <Input
               type="text"
@@ -236,7 +294,7 @@ export function AITutorView({
               <span className="hidden sm:inline">{t.tutor.send}</span>
             </Button>
           </div>
-          <p className="mt-2 text-xs text-[var(--text-muted)]">{t.tutor.disclaimer}</p>
+          <p className="mt-2 text-xs text-[var(--text-muted)]">{documentFile ? 'Your PDF is sent to Google Gemini to answer this question. It is not saved in EduPrep.' : t.tutor.disclaimer} Maximum PDF size: 8 MB.</p>
         </form>
       </Card>
     </div>
