@@ -12,6 +12,7 @@ This document records what the expansion branch actually implements. A roadmap i
 - Students can join a class with its code, view published assignments, and submit or revise work until it is graded. Firestore rules validate the invite, student identity, enrollment, and assignment publication.
 - Student submissions are private to the submitting student, the owning teacher, and admins.
 - Teachers can review submissions for their own classes, assign a score from 0–100, and leave written feedback. Graded work is locked against student edits.
+- Teachers can view class rosters and see how many students joined each class.
 - The bootstrap administrator cannot be demoted through the current admin screen.
 - Admin JSON question imports are forced to pending review and draft.
 - Student Firestore question reads require both published and verified status.
@@ -23,7 +24,8 @@ This document records what the expansion branch actually implements. A roadmap i
 - An IndexedDB-backed queue stores failed exam-answer snapshots and retries them when connectivity returns.
 - AI tutor and summary instructions now cover Grades 9–12.
 - CI runs TypeScript validation, unit tests, and the Vite production build.
-- Firebase CLI configuration now points to the Firestore rules and composite indexes in this repository.\n- Exam sessions are now stored in the Firestore `examSessions` collection through Firebase Admin, so API instances share active answers, flags, and submitted results. The active-session lookup has a matching composite index.
+- Firebase CLI configuration now points to the Firestore rules and composite indexes in this repository.
+- Exam sessions are now stored in the Firestore `examSessions` collection through Firebase Admin, so API instances share active answers, flags, and submitted results. The active-session lookup has a matching composite index.
 
 ## Required deployment configuration
 
@@ -32,7 +34,9 @@ For server-side Firestore reads on Render or another host, configure one of:
 1. FIREBASE_SERVICE_ACCOUNT_JSON: the complete service-account JSON as a secret environment variable. It must belong to the same Firebase project ID in firebase-applet-config.json. Never commit this value.
 2. Application Default Credentials provided by the hosting environment.
 
-Deploy the rules and indexes from the repository with the Firebase CLI after selecting the intended Firebase project (for example, `firebase deploy --only firestore:rules,firestore:indexes --project YOUR_FIREBASE_PROJECT_ID`). This repository now contains firebase.json for those paths. Review the target project carefully before running the command.\n\nThe service account should have only the Firebase/Firestore permissions required by the server. Do not use a personal account key or expose this credential to Vite/browser variables.
+Deploy the rules and indexes from the repository with the Firebase CLI after selecting the intended Firebase project (for example, `firebase deploy --only firestore:rules,firestore:indexes --project YOUR_FIREBASE_PROJECT_ID`). This repository now contains firebase.json for those paths. Review the target project carefully before running the command.
+
+The service account should have only the Firebase/Firestore permissions required by the server. Do not use a personal account key or expose this credential to Vite/browser variables.
 
 Without server-side credentials, authentication token verification can still work, but the new live exam question repository and personalized recommendation endpoint will return a service-unavailable response. This is intentional: the server must not silently substitute sample questions for a real examination.
 
@@ -75,4 +79,4 @@ Production deployment and merge remain owner-controlled.
 
 - Added `docs/PRODUCT_VISION_ETHIOPIA.md` to define the student outcome, low-bandwidth/trilingual design principles, differentiated learning experiences, impact measures, delivery order, and release gates.
 - This is a product direction document; it does not mark the roadmap features as implemented.
-- Next engineering milestone remains the secure student classroom lifecycle: join-code enrollment, assignment inbox, submissions, teacher grading/feedback, and role-isolation tests.
+- Next engineering milestone is automated Firestore Emulator coverage for student/teacher/admin access, then assignment edit/archive and low-bandwidth classroom improvements.
