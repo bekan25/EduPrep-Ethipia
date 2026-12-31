@@ -154,6 +154,38 @@ export function registerAdminMaterialRoutes(app: Express) {
     },
   );
 
+  app.get('/api/resources', verifyFirebaseToken, async (req: AuthenticatedRequest, res: Response) => {
+    if (!req.auth?.uid || !req.auth.emailVerified) {
+      res.status(401).json({ error: 'Please sign in with a verified account.' });
+      return;
+    }
+    try {
+      const { db } = getAdminServices();
+      const profile = await db.collection('users').doc(req.auth.uid).get();
+      if (!profile.exists) {
+        res.status(403).json({ error: 'Complete your student profile to view study materials.' });
+        return;
+      }
+      const student = profile.data()!;
+      const grade = Number(student.gradeLevel || 12);
+      const stream = student.stream === 'social' ? 'social' : 'natural';
+      const snap = await db.collection('resources').where('verified', '==', true).limit(200).get();
+      const materials = snap.docs
+        .map((doc) => ({ id: doc.id, ...doc.data() }))
+        .filter((item) => {
+          const data = item as Record<string, unknown>;
+          return data.publicationStatus === 'published' &&
+            data.gradeLevel === grade &&
+            data.stream === stream;
+        })
+        .map((item) => ({ ...(item as Record<string, unknown>), storagePath: undefined }));
+      res.json({ materials });
+    } catch (error) {
+      console.error('Student materials list failed:', error);
+      res.status(503).json({ error: 'Study materials could not be loaded right now.' });
+    }
+  });
+
   app.get('/api/resources/:resourceId/download', async (req: AuthenticatedRequest, res: Response) => {
     if (!req.auth?.uid || !req.auth.emailVerified) {
       res.status(401).json({ error: 'Please sign in with a verified account.' });
