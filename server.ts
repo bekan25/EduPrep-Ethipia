@@ -562,7 +562,7 @@ const LANG_DIRECTIVES: Record<Language, string> = {
 
 type GroqMessage = { role: 'system' | 'user' | 'assistant'; content: string };
 
-async function requestGroq(messages: GroqMessage[], maxCompletionTokens = 1200): Promise<string> {
+async function requestGroq(messages: GroqMessage[], maxCompletionTokens = 650): Promise<string> {
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) {
     throw new Error('GROQ_NOT_CONFIGURED');
@@ -581,7 +581,7 @@ async function requestGroq(messages: GroqMessage[], maxCompletionTokens = 1200):
       max_completion_tokens: maxCompletionTokens,
       stream: false,
     }),
-    signal: AbortSignal.timeout(25_000),
+    signal: AbortSignal.timeout(45_000),
   });
 
   const payload = (await response.json().catch(() => null)) as
@@ -669,7 +669,7 @@ app.post('/api/ai/tutor', verifyFirebaseToken, async (req: AuthenticatedRequest,
   messages.push({ role: 'user', content: contextParts.join('\n\n') });
 
   try {
-    const reply = await requestGroq(messages, 900);
+    const reply = await requestGroq(messages, 550);
     res.json({ reply, language, provider: 'groq' });
   } catch (error) {
     aiErrorResponse(error, res, 'tutor');
