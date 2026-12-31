@@ -414,8 +414,8 @@ service cloud.firestore {
         && incoming().stream in ['natural', 'social']
         && incoming().subjectId is string && incoming().subjectId.size() >= 1 && incoming().subjectId.size() <= 64
         && incoming().createdAtMs is number && incoming().updatedAtMs is number
-        && incoming().joinCode is string && incoming().joinCode.matches('^[0-9]{8}.hasOnly(['id', 'teacherId', 'title', 'gradeLevel', 'stream', 'subjectId', 'createdAtMs', 'updatedAtMs', 'joinCode']);
-      allow update: if isValidId(classId) && isTeacher()
+        && incoming().joinCode is string && incoming().joinCode.matches('^[0-9]{8}$')
+        && incoming().keys().hasOnly(['id', 'teacherId', 'title', 'gradeLevel', 'stream', 'subjectId', 'createdAtMs', 'updatedAtMs', 'joinCode']);
         && existing().teacherId == request.auth.uid
         && incoming().teacherId == existing().teacherId
         && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'gradeLevel', 'stream', 'subjectId', 'updatedAtMs']);
