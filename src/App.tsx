@@ -978,7 +978,7 @@ export default function App() {
                 )}
 
                 {route === 'coach' && (
-                  <ExamCoachView profile={profile} attempts={attempts} subjects={subjects} lang={lang} onStartMicroQuiz={handleStartMicroQuiz} />
+                  <ExamCoachView profile={profile} attempts={attempts} subjects={subjects} questions={questions} lang={lang} onStartMicroQuiz={handleStartMicroQuiz} />
                 )}
 
                 {route === 'analytics' && (
