@@ -132,6 +132,15 @@ export function registerAdminMaterialRoutes(app: Express) {
           createdAt: new Date(), updatedAt: new Date(),
         };
         await db.collection('resources').doc(id).set(record);
+        await db.collection('auditLogs').add({
+          actorUid: req.auth!.uid,
+          actorRole: 'admin',
+          action: 'UPLOAD_STUDY_MATERIAL',
+          targetType: 'resource',
+          targetId: id,
+          summary: `${publicationStatus === 'published' ? 'Published' : 'Saved draft'} Grade ${gradeLevel} ${subjectId} PDF: ${titleEn}`,
+          createdAt: new Date(),
+        });
         res.status(201).json({ material: { id, ...record, storagePath: undefined } });
       } catch (error) {
         console.error('Admin study material upload failed:', error);
