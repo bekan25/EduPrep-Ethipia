@@ -4,6 +4,8 @@ on:
   pull_request:
     branches:
       - feat/ethioeduprep-platform
+      - feat/grade12-exam-coach
+      - feat/admin-study-materials
   push:
     branches:
       - feat/grade12-exam-coach
