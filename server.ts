@@ -577,25 +577,33 @@ async function requestAI(messages: AIMessage[], maxCompletionTokens = 650): Prom
   const contents = [{ role: 'user', parts: [{ text: conversation }] }];
 
   try {
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
-      {
-        method: 'POST',
-        headers: {
-          'x-goog-api-key': apiKey,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          ...(systemInstruction ? { systemInstruction: { parts: [{ text: systemInstruction }] } } : {}),
-          contents,
-          // Leave temperature at the model default for Gemini 3.x compatibility.
-          generationConfig: {
-            maxOutputTokens: maxCompletionTokens,
-          },
-        }),
-        signal: AbortSignal.timeout(45_000),
+    const requestUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+    const requestOptions: RequestInit = {
+      method: 'POST',
+      headers: {
+        'x-goog-api-key': apiKey,
+        'Content-Type': 'application/json',
       },
-    );
+      body: JSON.stringify({
+        ...(systemInstruction ? { systemInstruction: { parts: [{ text: systemInstruction }] } } : {}),
+        contents,
+        // Leave temperature at the model default for Gemini 3.x compatibility.
+        generationConfig: {
+          maxOutputTokens: maxCompletionTokens,
+        },
+      }),
+      signal: AbortSignal.timeout(45_000),
+    };
+
+    // Gemini free-tier models can briefly return 503 during demand spikes.
+    // Retry those transient failures twice; do not retry invalid keys or bad requests.
+    let response: globalThis.Response | undefined;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      response = await fetch(requestUrl, requestOptions);
+      if (response.status !== 503 || attempt === 2) break;
+      await new Promise((resolve) => setTimeout(resolve, 800 * (attempt + 1)));
+    }
+    if (!response) throw new Error('GEMINI_REQUEST_FAILED');
 
     const payload = (await response.json().catch(() => null)) as
       | {
@@ -616,6 +624,7 @@ async function requestAI(messages: AIMessage[], maxCompletionTokens = 650): Prom
       });
       if (response.status === 401 || response.status === 403) throw new Error('GEMINI_AUTH_FAILED');
       if (response.status === 429) throw new Error('GEMINI_RATE_LIMITED');
+      if (response.status === 503) throw new Error('GEMINI_UNAVAILABLE');
       if (response.status === 400) throw new Error('GEMINI_BAD_REQUEST');
       throw new Error('GEMINI_REQUEST_FAILED');
     }
@@ -645,6 +654,10 @@ function aiErrorResponse(error: unknown, res: Response, feature: 'tutor' | 'summ
   }
   if (code === 'GEMINI_RATE_LIMITED') {
     res.status(429).json({ error: 'Gemini is temporarily rate-limited. Please wait and try again.' });
+    return;
+  }
+  if (code === 'GEMINI_UNAVAILABLE') {
+    res.status(503).json({ error: 'Gemini is temporarily overloaded. Please wait 30 seconds and try again.' });
     return;
   }
   if (code === 'GEMINI_BAD_REQUEST') {
