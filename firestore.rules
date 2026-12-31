@@ -406,7 +406,7 @@ service cloud.firestore {
 
     // Lessons (published read for all, teacher/admin manage)
     match /lessons/{lessonId} {
-      allow get: if isValidId(lessonId) && (resource.data.published == true || isTeacher());
+      allow get: if isValidId(lessonId) && (resource.data.published == true || isTeacher() || isReviewer());
       allow list: if resource.data.published == true || isTeacher();
       allow create: if isValidId(lessonId) && isTeacher() && isValidLesson(incoming())
         && incoming().authorId == request.auth.uid
