@@ -352,6 +352,7 @@ export type AppRoute =
   | 'questions'
   | 'exams'
   | 'analytics'
+  | 'coach'
   | 'planner'
   | 'tutor'
   | 'resources'
