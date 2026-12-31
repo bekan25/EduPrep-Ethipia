@@ -506,7 +506,7 @@ app.post('/api/exams/session/:sessionId/submit', verifyFirebaseToken, (req: Auth
   res.json({ result: session.result, alreadySubmitted: false });
 });
 
-// AI Educational Assistant powered by Groq (server-side only; API key never reaches the browser)
+// AI Educational Assistant powered by OpenRouter (server-side only; API key never reaches the browser)
 const tutorSchema = z.preprocess((input) => {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return input;
   const body = input as Record<string, unknown>;
@@ -560,25 +560,25 @@ const LANG_DIRECTIVES: Record<Language, string> = {
   en: 'Respond clearly in concise, international academic English.',
 };
 
-type GroqMessage = { role: 'system' | 'user' | 'assistant'; content: string };
+type AIMessage = { role: 'system' | 'user' | 'assistant'; content: string };
 
-async function requestGroq(messages: GroqMessage[], maxCompletionTokens = 650): Promise<string> {
-  const apiKey = process.env.GROQ_API_KEY;
+async function requestAI(messages: AIMessage[], maxCompletionTokens = 650): Promise<string> {
+  const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey) {
-    throw new Error('GROQ_NOT_CONFIGURED');
+    throw new Error('OPENROUTER_NOT_CONFIGURED');
   }
 
-  const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+  const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${apiKey}`,
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      model: process.env.GROQ_MODEL || 'openai/gpt-oss-20b',
+      model: process.env.OPENROUTER_MODEL || 'openrouter/free',
       messages,
       temperature: 0.2,
-      max_completion_tokens: maxCompletionTokens,
+      max_tokens: maxCompletionTokens,
       stream: false,
     }),
     signal: AbortSignal.timeout(45_000),
@@ -590,32 +590,37 @@ async function requestGroq(messages: GroqMessage[], maxCompletionTokens = 650): 
 
   if (!response.ok) {
     // Log only the provider status, never the request headers or secret key.
-    console.error(`Groq API request failed with status ${response.status}`);
-    if (response.status === 401 || response.status === 403) throw new Error('GROQ_AUTH_FAILED');
-    if (response.status === 429) throw new Error('GROQ_RATE_LIMITED');
-    throw new Error('GROQ_REQUEST_FAILED');
+    console.error(`OpenRouter API request failed with status ${response.status}`);
+    if (response.status === 401 || response.status === 403) throw new Error('OPENROUTER_AUTH_FAILED');
+    if (response.status === 402) throw new Error('OPENROUTER_PAYMENT_REQUIRED');
+    if (response.status === 429) throw new Error('OPENROUTER_RATE_LIMITED');
+    throw new Error('OPENROUTER_REQUEST_FAILED');
   }
 
   const answer = payload?.choices?.[0]?.message?.content?.trim();
-  if (!answer) throw new Error('GROQ_EMPTY_RESPONSE');
+  if (!answer) throw new Error('OPENROUTER_EMPTY_RESPONSE');
   return answer;
 }
 
 function aiErrorResponse(error: unknown, res: Response, feature: 'tutor' | 'summary') {
   const code = error instanceof Error ? error.message : '';
-  if (code === 'GROQ_NOT_CONFIGURED') {
-    res.status(503).json({ error: 'AI is not configured yet. Add GROQ_API_KEY to the Render preview environment.' });
+  if (code === 'OPENROUTER_NOT_CONFIGURED') {
+    res.status(503).json({ error: 'AI is not configured yet. Add OPENROUTER_API_KEY to the Render preview environment.' });
     return;
   }
-  if (code === 'GROQ_AUTH_FAILED') {
-    res.status(503).json({ error: 'The Groq API key was rejected. Check the GROQ_API_KEY value in Render.' });
+  if (code === 'OPENROUTER_AUTH_FAILED') {
+    res.status(503).json({ error: 'The OpenRouter API key was rejected. Check the OPENROUTER_API_KEY value in Render.' });
     return;
   }
-  if (code === 'GROQ_RATE_LIMITED') {
-    res.status(429).json({ error: 'The AI service is temporarily at its usage limit. Please try again later.' });
+  if (code === 'OPENROUTER_PAYMENT_REQUIRED') {
+    res.status(503).json({ error: 'The selected OpenRouter model or account requires credits. Set OPENROUTER_MODEL to openrouter/free and check your account limits.' });
     return;
   }
-  console.error(`Groq ${feature} request failed:`, code || 'unknown error');
+  if (code === 'OPENROUTER_RATE_LIMITED') {
+    res.status(429).json({ error: 'The free AI service has reached its usage limit. Please try again later.' });
+    return;
+  }
+  console.error(`OpenRouter ${feature} request failed:`, code || 'unknown error');
   res.status(502).json({
     error: feature === 'tutor'
       ? 'The AI tutor could not respond right now. Please try again in a moment.'
@@ -655,7 +660,7 @@ app.post('/api/ai/tutor', verifyFirebaseToken, async (req: AuthenticatedRequest,
     'LEARNING SUPPORT: use one clear, realistic example when it helps. Point out common student mistakes when relevant. Finish with one short check-your-understanding question only when it is useful; do not add filler or repeat the answer.',
   ].join(' ');
 
-  const messages: GroqMessage[] = [{ role: 'system', content: systemInstruction }];
+  const messages: AIMessage[] = [{ role: 'system', content: systemInstruction }];
   for (const item of (history || []).slice(-4)) {
     // The UI includes the current prompt in history; append it only once below.
     if (item.role === 'user' && item.text.trim() === prompt.trim()) continue;
@@ -669,8 +674,8 @@ app.post('/api/ai/tutor', verifyFirebaseToken, async (req: AuthenticatedRequest,
   messages.push({ role: 'user', content: contextParts.join('\n\n') });
 
   try {
-    const reply = await requestGroq(messages, 550);
-    res.json({ reply, language, provider: 'groq' });
+    const reply = await requestAI(messages, 550);
+    res.json({ reply, language, provider: 'openrouter' });
   } catch (error) {
     aiErrorResponse(error, res, 'tutor');
   }
@@ -696,7 +701,7 @@ app.post('/api/ai/summary', verifyFirebaseToken, async (req: AuthenticatedReques
 
   const { subject, topic, language } = parsed.data;
   try {
-    const summary = await requestGroq([
+    const summary = await requestAI([
       {
         role: 'system',
         content: [
@@ -714,7 +719,7 @@ app.post('/api/ai/summary', verifyFirebaseToken, async (req: AuthenticatedReques
         content: `Create a useful revision note for Grade 12 Subject: ${subject}; Topic: ${topic}. Include: (1) a short definition and core concepts, (2) key formulas or definitions with symbol meanings, (3) one worked example where appropriate, (4) common exam mistakes, and (5) three quick self-check questions with answers. Use clear headings and concise bullets.`,
       },
     ], 1200);
-    res.json({ summary, provider: 'groq' });
+    res.json({ summary, provider: 'openrouter' });
   } catch (error) {
     aiErrorResponse(error, res, 'summary');
   }
