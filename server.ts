@@ -568,12 +568,13 @@ async function requestAI(messages: AIMessage[], maxCompletionTokens = 650): Prom
 
   const model = process.env.GEMINI_MODEL?.trim() || 'gemini-3.8-flash';
   const systemInstruction = messages.find((message) => message.role === 'system')?.content;
-  const contents = messages
+  // Gemini validates chat turns strictly. Send the short conversation transcript
+  // as one user turn so an older/partial UI history cannot create invalid model turns.
+  const conversation = messages
     .filter((message) => message.role !== 'system')
-    .map((message) => ({
-      role: message.role === 'assistant' ? 'model' : 'user',
-      parts: [{ text: message.content }],
-    }));
+    .map((message) => `${message.role === 'assistant' ? 'Tutor' : 'Student'}: ${message.content}`)
+    .join('\\n\\n');
+  const contents = [{ role: 'user', parts: [{ text: conversation }] }];
 
   try {
     const response = await fetch(
