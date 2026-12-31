@@ -86,6 +86,7 @@ export interface TeacherClass {
   subjectId: string;
   createdAtMs: number;
   updatedAtMs: number;
+  joinCode?: string;
 }
 
 export interface ClassAssignment {
