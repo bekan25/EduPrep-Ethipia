@@ -134,8 +134,8 @@ export function AITutorView({
   };
 
   return (
-    <div className="space-y-5 animate-fade-up">
-      <section className="relative overflow-hidden rounded-2xl border border-blue-400/25 bg-gradient-to-r from-[#102b69] via-[#183b86] to-[#312b79] p-5 shadow-lg sm:p-7">
+    <div className="eduprep-tutor-page space-y-5 animate-fade-up">
+      <section className="eduprep-tutor-hero relative overflow-hidden rounded-[1.5rem] border border-blue-400/25 bg-gradient-to-r from-[#102b69] via-[#183b86] to-[#312b79] p-5 shadow-lg sm:p-7">
         <div className="pointer-events-none absolute -right-10 -top-14 h-48 w-48 rounded-full bg-cyan-300/10 blur-3xl" />
         <div className="relative flex items-start gap-3 sm:gap-4">
           <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-white/15 bg-white/10 text-cyan-200">
@@ -190,9 +190,9 @@ export function AITutorView({
         }
       />
 
-      <Card padding="none" className="flex min-h-[460px] flex-col overflow-hidden">
+      <Card padding="none" className="eduprep-tutor-chat flex min-h-[460px] flex-col overflow-hidden">
         {/* Conversation Area */}
-        <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-6">
+        <div className="eduprep-tutor-messages flex-1 space-y-4 overflow-y-auto p-4 sm:p-6">
           {messages.length === 0 ? (
             <div className="mx-auto max-w-2xl py-6 text-center">
               <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-[var(--radius-md)] bg-[var(--bg-surface-muted)] text-[var(--text-accent)]">
@@ -258,7 +258,7 @@ export function AITutorView({
             e.preventDefault();
             void sendMessage(input);
           }}
-          className="border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4"
+          className="eduprep-tutor-composer border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4"
         >
           {contextNote && (
             <p className="mb-2 truncate rounded-[var(--radius-sm)] bg-[var(--bg-surface-muted)] px-3 py-1.5 text-xs text-[var(--text-muted)]">
