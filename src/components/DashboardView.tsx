@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { DashboardStudyHub } from './DashboardStudyHub.tsx';
 import heroStudents from '../assets/images/hero_ethiopia_students_1798728250428.jpg';
 import {
   ArrowRight,
@@ -468,6 +469,15 @@ export function DashboardView({
           <p className="mt-0.5 text-xs text-[var(--text-muted)]">Level {level}</p>
         </Card>
       </div>
+
+      {/* Subject cards and prominent AI Tutor entry point */}
+      <DashboardStudyHub
+        subjects={subjects}
+        lessons={lessons}
+        lessonProgress={lessonProgress}
+        lang={lang}
+        onNavigate={onNavigate}
+      />
 
       {/* Weak Topics + Next Mock Exam */}
       <div className="grid gap-4 lg:grid-cols-12">
