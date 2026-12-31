@@ -537,6 +537,7 @@ export async function fetchQuestions(isStaff = false): Promise<QuestionItem[]> {
       : query(
           collection(db, 'questions'),
           where('publicationStatus', '==', 'published'),
+          where('verificationStatus', '==', 'verified'),
           limit(300),
         );
     const snap = await getDocs(q);
@@ -572,6 +573,7 @@ export async function fetchQuestionsByGrade(
           collection(db, 'questions'),
           where('gradeLevel', '==', grade),
           where('publicationStatus', '==', 'published'),
+          where('verificationStatus', '==', 'verified'),
           limit(200),
         );
     const snap = await getDocs(q);
@@ -606,6 +608,7 @@ export async function fetchQuestionsByGradeAndSubject(
           where('gradeLevel', '==', grade),
           where('subjectId', '==', subjectId),
           where('publicationStatus', '==', 'published'),
+          where('verificationStatus', '==', 'verified'),
           limit(100),
         );
     const snap = await getDocs(q);
