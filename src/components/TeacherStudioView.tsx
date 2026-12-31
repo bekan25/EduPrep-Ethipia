@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { CheckCircle2, Plus } from 'lucide-react';
+import { TeacherClassroomPanel } from './TeacherClassroomPanel.tsx';
 import type { TranslationStrings } from '../i18n/translations.ts';
 import type {
   Difficulty,
@@ -33,7 +34,7 @@ export function TeacherStudioView({
   onCreateLesson,
   onReviewQuestion,
 }: TeacherStudioViewProps) {
-  const [tab, setTab] = useState<'question' | 'lesson' | 'queue'>(profile.role === 'reviewer' ? 'queue' : 'question');
+  const [tab, setTab] = useState<'question' | 'lesson' | 'queue' | 'classroom'>(profile.role === 'reviewer' ? 'queue' : 'question');
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -192,7 +193,7 @@ export function TeacherStudioView({
         </div>
 
         <div className="neu-well inline-flex items-center gap-1 rounded-xl p-1">
-          {(profile.role === 'reviewer' ? (['queue'] as const) : (['question', 'lesson', 'queue'] as const)).map((k) => (
+          {(profile.role === 'reviewer' ? (['queue'] as const) : (['question', 'lesson', 'classroom', 'queue'] as const)).map((k) => (
             <button
               key={k}
               type="button"
@@ -210,7 +211,9 @@ export function TeacherStudioView({
                 ? t.teacher.createQuestion
                 : k === 'lesson'
                   ? t.teacher.createLesson
-                  : t.teacher.reviewQueue}
+                  : k === 'classroom'
+                    ? 'Classes & Assignments'
+                    : t.teacher.reviewQueue}
             </button>
           ))}
         </div>
@@ -227,6 +230,8 @@ export function TeacherStudioView({
           {errorMsg}
         </p>
       )}
+
+      {tab === 'classroom' && <TeacherClassroomPanel profile={profile} subjects={subjects} />}
 
       {tab === 'question' && (
         <form
