@@ -352,7 +352,7 @@ const microQuizSchema = z.object({
 });
 
 // 10-Minute Micro-Quiz Generator targeting the student's weakest topic
-app.post('/api/exams/micro-quiz', verifyFirebaseToken, (req: AuthenticatedRequest, res: Response) => {
+app.post('/api/exams/micro-quiz', verifyFirebaseToken, async (req: AuthenticatedRequest, res: Response) => {
   const uid = req.auth!.uid;
   if (!checkRateLimit(`micro:${uid}`, 30, 60_000)) {
     res.status(429).json({ error: 'Too many quiz requests. Please wait a moment.' });
@@ -419,7 +419,7 @@ app.post('/api/exams/micro-quiz', verifyFirebaseToken, (req: AuthenticatedReques
     submitted: false,
   };
 
-  persistExamSession(session);
+  await persistExamSession(session);
   res.json(serializePublicSession(session));
 });
 
@@ -431,7 +431,7 @@ const saveAnswerSchema = z.object({
 app.post('/api/exams/session/:sessionId/save', verifyFirebaseToken, async (req: AuthenticatedRequest, res: Response) => {
   const uid = req.auth!.uid;
   const sessionId = String(req.params.sessionId || '');
-  const session = getExamSession(sessionId);
+  const session = await getExamSession(sessionId);
   if (!session) {
     res.status(404).json({ error: 'Exam session not found or expired.' });
     return;
