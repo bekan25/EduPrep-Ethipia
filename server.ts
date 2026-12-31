@@ -578,30 +578,40 @@ async function requestAI(messages: AIMessage[], maxCompletionTokens = 650): Prom
 
   try {
     const requestUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-    const requestOptions: RequestInit = {
-      method: 'POST',
-      headers: {
-        'x-goog-api-key': apiKey,
-        'Content-Type': 'application/json',
+    const requestBody = JSON.stringify({
+      ...(systemInstruction ? { systemInstruction: { parts: [{ text: systemInstruction }] } } : {}),
+      contents,
+      // Leave temperature at the model default for Gemini 3.x compatibility.
+      generationConfig: {
+        maxOutputTokens: maxCompletionTokens,
       },
-      body: JSON.stringify({
-        ...(systemInstruction ? { systemInstruction: { parts: [{ text: systemInstruction }] } } : {}),
-        contents,
-        // Leave temperature at the model default for Gemini 3.x compatibility.
-        generationConfig: {
-          maxOutputTokens: maxCompletionTokens,
-        },
-      }),
-      signal: AbortSignal.timeout(45_000),
-    };
+    });
 
-    // Gemini free-tier models can briefly return 503 during demand spikes.
-    // Retry those transient failures twice; do not retry invalid keys or bad requests.
+    // Give slower summary generations more time, and use a fresh timeout signal
+    // for each attempt. Retry only transient overload, rate-limit, and timeout errors.
     let response: globalThis.Response | undefined;
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      response = await fetch(requestUrl, requestOptions);
-      if (response.status !== 503 || attempt === 2) break;
-      await new Promise((resolve) => setTimeout(resolve, 800 * (attempt + 1)));
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        response = await fetch(requestUrl, {
+          method: 'POST',
+          headers: {
+            'x-goog-api-key': apiKey,
+            'Content-Type': 'application/json',
+          },
+          body: requestBody,
+          signal: AbortSignal.timeout(60_000),
+        });
+        if (![408, 429, 500, 502, 503, 504].includes(response.status) || attempt === 1) break;
+      } catch (error) {
+        const timedOut = error instanceof Error &&
+          (error.name === 'TimeoutError' || error.name === 'AbortError');
+        if (!timedOut || attempt === 1) {
+          if (timedOut) throw new Error('GEMINI_TIMEOUT');
+          throw error;
+        }
+        console.warn('Gemini request timed out; retrying once.', { model, attempt: attempt + 1 });
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1_200));
     }
     if (!response) throw new Error('GEMINI_REQUEST_FAILED');
 
