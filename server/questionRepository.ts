@@ -11,6 +11,7 @@ export interface ExamQuestionSelection {
   gradeLevel: GradeLevel;
   stream: StudyStream;
   questionCount: number;
+  subjectId?: string;
   requireAllLanguages?: boolean;
 }
 
@@ -28,6 +29,7 @@ export async function loadPublishedExamQuestions(selection: ExamQuestionSelectio
       if ((question.gradeLevel ?? 12) !== selection.gradeLevel) return false;
       if (selection.examId === 'exam-full-natural' && !NATURAL_SUBJECTS.has(question.subjectId)) return false;
       if (selection.examId === 'exam-social-mock' && !SOCIAL_SUBJECTS.has(question.subjectId)) return false;
+      if (selection.subjectId && selection.subjectId !== 'all' && question.subjectId !== selection.subjectId) return false;
       if (selection.requireAllLanguages && !['en', 'om', 'am'].every((lang) => question.approvedLanguages.includes(lang as 'en' | 'om' | 'am'))) return false;
       if (selection.examId === 'exam-esslce-full' || selection.examId === 'exam-full-natural' || selection.examId === 'exam-social-mock' || selection.examId === 'exam-quick-multilingual') return true;
       return allowedSubjects.has(question.subjectId) || COMMON_SUBJECTS.has(question.subjectId);
