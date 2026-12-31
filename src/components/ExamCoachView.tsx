@@ -1,4 +1,5 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import { apiFetch } from '../lib/apiClient.ts';
 import { AlertCircle, ArrowRight, BrainCircuit, CheckCircle2, Target, TrendingUp } from 'lucide-react';
 import type { ExamAttemptRecord, GradeLevel, Language, QuestionItem, Subject, UserProfile } from '../shared/types.ts';
 import { Button, Card, ProgressBar } from './ui/index.ts';
@@ -10,6 +11,7 @@ interface Props {
   questions: QuestionItem[];
   lang: Language;
   onStartMicroQuiz: (target: { subjectId?: string; topic?: string }) => void;
+  onDiagnosticStarted: () => void;
 }
 interface TopicRow { subjectId: string; topic: string; correct: number; total: number; percent: number }
 
@@ -19,7 +21,9 @@ const words = {
   am: { eyebrow:'የግል የፈተና አሰልጣኝ', title:'ለ12ኛ ክፍል መግቢያ ፈተና በብልሃት ይዘጋጁ', intro:'የመግቢያ ፈተናው ከ9–12ኛ ክፍል የተማሩትን ይዘቶች ያካትታል። አሰልጣኙ የልምምድ ውጤቶችዎን ተጠቅሞ የሚያስቸግሩዎትን ርዕሶች ይለያል።', candidate:'ተማሪ', scope:'የትምህርት ወሰን', grades:'9–12ኛ ክፍል', stream:'ዘርፍ', natural:'የተፈጥሮ ሳይንስ', social:'ማህበራዊ ሳይንስ', evidence:'የትምህርት ማስረጃዎ', exams:'የተጠናቀቁ ፈተናዎች', average:'አማካይ ውጤት', coverage:'የዲያግኖስቲክ ጥያቄ ሽፋን', coverageHint:'የተረጋገጡ፣ የታተሙ እና የክፍል መለያ ያላቸው ጥያቄዎች ብቻ ይቆጠራሉ።', grade:'ክፍል', verifiedItems:'የተረጋገጡ ጥያቄዎች', noCoverage:'ገና የተረጋገጡ የክፍል መለያ ያላቸው ጥያቄዎች የሉም', topics:'መጀመሪያ መድገም ያለብዎት ርዕሶች', hint:'በተጠናቀቁ ውጤቶች የተደረደሩ።', noAttempts:'ገና የተጠናቀቀ ውጤት የለም', noAttemptsHint:'መጀመሪያ የልምምድ ፈተና ይውሰዱ። ከዚያ አሰልጣኙ በእውነተኛ ውጤቶችዎ ላይ ተመስርቶ የሚደገሙ ርዕሶችን ይለያል።', startExam:'ፈጣን የልምምድ ፈተና ይጀምሩ', noTopics:'የርዕስ ትንተና የሚታየው የርዕስ ውጤት ያለውን ፈተና ከጨረሱ በኋላ ነው።', practice:'ይህን ርዕስ ይለማመዱ', focus:'ተጨማሪ ትኩረት ይፈልጋል', strong:'ጥሩ', next:'ቀጣይ እርምጃ', nextHint:'ደካማውን ርዕስ ይድገሙ፣ ከዚያ አጭር ፈተና ይውሰዱ።', recent:'የቅርብ ጊዜ ውጤት', notPrediction:'የመድገሚያ መመሪያ ብቻ ነው፤ ይፋዊ ትንበያ አይደለም።', questions:'ጥያቄዎች' }
 } as const;
 
-export function ExamCoachView({ profile, attempts, subjects, questions, lang, onStartMicroQuiz }: Props) {
+export function ExamCoachView({ profile, attempts, subjects, questions, lang, onStartMicroQuiz, onDiagnosticStarted }: Props) {
+  const [diagnosticLoading, setDiagnosticLoading] = useState(false);
+  const [diagnosticError, setDiagnosticError] = useState('');
   const t=words[lang];
   const completed=useMemo(()=>attempts.filter(a=>a.status==='submitted'),[attempts]);
   const topics=useMemo(()=>{
@@ -49,6 +53,31 @@ export function ExamCoachView({ profile, attempts, subjects, questions, lang, on
     return { grade, count };
   });
   const taggedQuestionCount = gradeCoverage.reduce((sum, item) => sum + item.count, 0);
+  const startDiagnostic = async () => {
+    setDiagnosticLoading(true);
+    setDiagnosticError('');
+    try {
+      const response = await apiFetch('/api/exams/diagnostic/start', {
+        method: 'POST',
+        body: JSON.stringify({
+          gradeLevel: profile.gradeLevel ?? 12,
+          stream: profile.stream,
+          language: lang,
+          questionCount: 30,
+        }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setDiagnosticError(payload.message || payload.error || 'Could not start the diagnostic exam.');
+        return;
+      }
+      onDiagnosticStarted();
+    } catch {
+      setDiagnosticError('Network error. Check your connection and try again.');
+    } finally {
+      setDiagnosticLoading(false);
+    }
+  };
   const subjectName=(id:string)=>{const s=subjects.find(x=>x.id===id);return !s?'Subject':lang==='om'?(s.titleOm||s.titleEn):lang==='am'?(s.titleAm||s.titleEn):s.titleEn;};
   return <div className="space-y-6">
     <section className="relative overflow-hidden rounded-3xl border border-cyan-400/20 bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950 p-5 text-white shadow-xl sm:p-7">
@@ -70,6 +99,13 @@ export function ExamCoachView({ profile, attempts, subjects, questions, lang, on
             <p className="mt-1 text-[11px] text-[var(--text-muted)]">{t.verifiedItems}</p>
           </Card>
         ))}
+      </div>
+      <div className="mt-4">
+        <Button onClick={() => void startDiagnostic()} disabled={diagnosticLoading}>
+          {diagnosticLoading ? 'Preparing diagnostic…' : 'Start verified diagnostic exam'}
+          <ArrowRight className="ml-2 h-4 w-4"/>
+        </Button>
+        {diagnosticError && <p role="alert" className="mt-2 text-xs leading-5 text-amber-600">{diagnosticError}</p>}
       </div>
       {taggedQuestionCount === 0 && (
         <p className="mt-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-3 text-xs leading-5 text-[var(--text-secondary)]">{t.noCoverage}</p>
