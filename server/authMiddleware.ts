@@ -24,11 +24,20 @@ function loadServiceAccount(): ServiceAccount | undefined {
   const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
   if (!raw) return undefined;
   try {
-    const parsed = JSON.parse(raw) as ServiceAccount;
-    if (!parsed.projectId || parsed.projectId !== projectId || !parsed.clientEmail || !parsed.privateKey) {
-      throw new Error('Service account projectId, clientEmail, or privateKey is missing or mismatched.');
+    const parsed = JSON.parse(raw) as ServiceAccount & {
+      project_id?: string;
+      client_email?: string;
+      private_key?: string;
+    };
+    const normalized: ServiceAccount = {
+      projectId: parsed.projectId ?? parsed.project_id,
+      clientEmail: parsed.clientEmail ?? parsed.client_email,
+      privateKey: parsed.privateKey ?? parsed.private_key,
+    };
+    if (!normalized.projectId || normalized.projectId !== projectId || !normalized.clientEmail || !normalized.privateKey) {
+      throw new Error('Service account project ID, client email, or private key is missing or mismatched.');
     }
-    return parsed;
+    return normalized;
   } catch {
     throw new Error('FIREBASE_SERVICE_ACCOUNT_JSON must contain valid service-account JSON for the configured Firebase project.');
   }
