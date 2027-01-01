@@ -359,7 +359,22 @@ router.post('/webhook/register', async (req: Request, res: Response) => {
   if (!appUrl || !secret || !process.env.TELEGRAM_BOT_TOKEN) { res.status(503).json({ error: 'Set APP_URL, TELEGRAM_BOT_TOKEN, and TELEGRAM_WEBHOOK_SECRET first.' }); return; }
   try {
     const webhookUrl = new URL('/api/telegram/webhook', appUrl).toString();
-    await api<boolean>('setWebhook', { url: webhookUrl, secret_token: secret, allowed_updates: ['message'], drop_pending_updates: false });
+    await api<boolean>('setWebhook', { url: webhookUrl, secret_token: secret, allowed_updates: ['message', 'callback_query'], drop_pending_updates: false });
+    await api<boolean>('setMyCommands', { commands: [
+      { command: 'start', description: 'Jalqabi — menuu barataa' },
+      { command: 'menu', description: 'Menuu ijoo bani' },
+      { command: 'profile', description: 'Profile barataa qindeessi' },
+      { command: 'grade', description: 'Grade 9–12 filadhu' },
+      { command: 'subject', description: 'Subject filadhu' },
+      { command: 'stream', description: 'Natural ykn Social filadhu' },
+      { command: 'location', description: 'Ethiopia ykn Abroad filadhu' },
+      { command: 'quiz', description: 'Daily Quiz jalqabi' },
+      { command: 'notes', description: 'Study Notes ilaali' },
+      { command: 'challenge', description: 'Weekly Challenge' },
+      { command: 'leaderboard', description: 'Top 10 barattootaa' },
+      { command: 'tips', description: 'Exam Tips argadhu' },
+      { command: 'help', description: 'Gargaarsa fi commands' },
+    ] });
     res.json({ registered: true, webhookUrl });
   } catch (error) { res.status(502).json({ error: error instanceof Error ? error.message : 'Webhook registration failed.' }); }
 });
