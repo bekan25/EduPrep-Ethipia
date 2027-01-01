@@ -11,6 +11,7 @@ const ADMIN_EMAIL = 'derejesolomon363@gmail.com';
 async function requireAdmin(req: AuthenticatedRequest, res: Response): Promise<boolean> {
   const uid = req.auth?.uid;
   if (!uid) { res.status(401).json({ error: 'Authentication required.' }); return false; }
+  if (!req.auth?.emailVerified) { res.status(403).json({ error: 'Verified administrator account required.' }); return false; }
   if (req.auth?.email?.toLowerCase() === ADMIN_EMAIL) return true;
   const admin = await db.collection('admins').doc(uid).get();
   if (admin.exists) return true;
@@ -21,11 +22,7 @@ async function requireAdmin(req: AuthenticatedRequest, res: Response): Promise<b
 const DEFAULT_SETTINGS = {
   enabled: true,
   currency: 'ETB',
-  plans: [
-    { id: 'monthly', name: 'Monthly Premium', amount: 100, durationDays: 30 },
-    { id: 'quarterly', name: '3 Months Premium', amount: 250, durationDays: 90 },
-    { id: 'yearly', name: 'Yearly Premium', amount: 800, durationDays: 365 },
-  ],
+  plans: [],
   paymentMethods: [],
   updatedAt: null,
 };
@@ -149,13 +146,11 @@ router.post('/admin/submissions/:paymentId/review', verifyFirebaseToken, async (
       if (!paymentSnap.exists) throw new Error('NOT_FOUND');
       const payment = paymentSnap.data()!;
       if (payment.status !== 'pending') throw new Error('ALREADY_REVIEWED');
-      tx.update(paymentRef, {
-        status: action === 'approve' ? 'approved' : 'rejected',
-        reviewedAt: FieldValue.serverTimestamp(), reviewedBy: req.auth!.uid, reviewNote: note,
-      });
+      let userRef: FirebaseFirestore.DocumentReference | undefined;
+      let userSnap: FirebaseFirestore.DocumentSnapshot | undefined;
       if (action === 'approve') {
-        const userRef = db.collection('users').doc(payment.userId);
-        const userSnap = await tx.get(userRef);
+        userRef = db.collection('users').doc(payment.userId);
+        userSnap = await tx.get(userRef);
         if (!userSnap.exists) throw new Error('USER_NOT_FOUND');
         const previous = userSnap.data()?.subscription;
         const now = Date.now();
@@ -171,6 +166,10 @@ router.post('/admin/submissions/:paymentId/review', verifyFirebaseToken, async (
           updatedAt: FieldValue.serverTimestamp(),
         });
       }
+      tx.update(paymentRef, {
+        status: action === 'approve' ? 'approved' : 'rejected',
+        reviewedAt: FieldValue.serverTimestamp(), reviewedBy: req.auth!.uid, reviewNote: note,
+      });
       const auditRef = db.collection('auditLogs').doc();
       tx.create(auditRef, {
         actorUid: req.auth!.uid, actorRole: 'admin',
