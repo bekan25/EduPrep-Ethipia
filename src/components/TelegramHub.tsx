@@ -2,11 +2,6 @@ import { useEffect, useState } from 'react';
 import { ExternalLink, LoaderCircle, MessageCircle, Send, Smartphone, Users } from 'lucide-react';
 import { Card } from './ui/index.ts';
 
-declare global {
-  interface Window {
-    Telegram?: { WebApp?: { initData: string; ready: () => void; expand: () => void } };
-  }
-}
 interface TelegramConfig {
   botUrl: string | null;
   channelUrl: string | null;
