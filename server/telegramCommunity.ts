@@ -33,7 +33,33 @@ async function loadPublishedQuestionBank(grade: GradeLevel): Promise<QuestionIte
     loadVerifiedDiagnosticQuestions(grade, 'natural'),
     loadVerifiedDiagnosticQuestions(grade, 'social'),
   ]);
-  return [...new Map([...natural, ...social].map((question) => [question.id, question])).values()];
+  const verified = [...new Map([...natural, ...social].map((question) => [question.id, question])).values()];
+  if (verified.length > 0) return verified;
+
+  // The diagnostic loader also applies the active curriculum catalogue. Telegram
+  // may still serve an approved question whose subject is not yet in that
+  // catalogue, so retry the same grade directly while preserving publication,
+  // verification, review, answer, and content requirements.
+  const snapshot = await telegramDb()
+    .collection('questions')
+    .where('gradeLevel', '==', grade)
+    .limit(5000)
+    .get();
+  return snapshot.docs
+    .map((doc) => ({ ...doc.data(), id: doc.id }) as QuestionItem)
+    .filter((question) =>
+      question.gradeLevel === grade &&
+      typeof question.subjectId === 'string' &&
+      question.subjectId.trim().length > 0 &&
+      question.verificationStatus === 'verified' &&
+      question.publicationStatus === 'published' &&
+      question.reviewStatus !== 'rejected' &&
+      typeof question.correctAnswer === 'string' &&
+      question.correctAnswer.trim().length > 0 &&
+      typeof question.promptEn === 'string' &&
+      question.promptEn.trim().length > 0 &&
+      ['mcq', 'true_false', 'numerical'].includes(question.questionType),
+    );
 }
 const API_BASE = 'https://api.telegram.org';
 const messageWindows = new Map<string, { startedAt: number; count: number; warnedAt: number; lastTextHash: string; lastTextAt: number }>();
@@ -159,16 +185,37 @@ function getQuizContent(question: QuestionItem): { prompt: string; options: stri
   return null;
 }
 
-async function publishQuiz(chatId: number): Promise<boolean> {
-  const grades: GradeLevel[] = [9, 10, 11, 12];
+type QuizMode = 'mcq' | 'true_false' | 'numerical';
+type QuizDifficulty = 'easy' | 'medium' | 'hard';
+
+function parseQuizRequest(text: string): { mode?: QuizMode; grade?: GradeLevel; difficulty?: QuizDifficulty; subject?: string } {
+  const tokens = text.trim().toLowerCase().split(/\s+/).slice(1);
+  const mode = tokens.find((value): value is QuizMode => ['mcq', 'true_false', 'numerical'].includes(value));
+  const gradeToken = tokens.find((value) => /^(9|10|11|12)$/.test(value));
+  const grade = gradeToken ? Number(gradeToken) as GradeLevel : undefined;
+  const difficulty = tokens.find((value): value is QuizDifficulty => ['easy', 'medium', 'hard'].includes(value));
+  const subject = tokens.find((value) => ![mode, gradeToken, difficulty].includes(value));
+  return { mode, grade, difficulty, subject };
+}
+
+async function publishQuiz(chatId: number, request: ReturnType<typeof parseQuizRequest> = {}): Promise<boolean> {
+  const grades: GradeLevel[] = request.grade ? [request.grade] : [9, 10, 11, 12];
   const banks = await Promise.all(grades.map((grade) => loadPublishedQuestionBank(grade)));
-  const pool = banks.flat().filter((item) => getQuizContent(item) !== null);
+  const pool = banks.flat().filter((item) =>
+    getQuizContent(item) !== null &&
+    (!request.mode || item.questionType === request.mode) &&
+    (!request.difficulty || item.difficulty === request.difficulty) &&
+    (!request.subject || item.subjectId.toLowerCase().includes(request.subject)),
+  );
   if (pool.length === 0) {
     await sendMessage(chatId, 'Gaaffii mirkanaaʼe fi maxxanfame yeroo ammaa hin argamne. Booda irra deebiʼaa.');
     return false;
   }
 
-  const question = pool[crypto.randomInt(0, pool.length)];
+  const availableModes = [...new Set(pool.map((item) => item.questionType))];
+  const selectedMode = request.mode || availableModes[crypto.randomInt(0, availableModes.length)];
+  const modePool = pool.filter((item) => item.questionType === selectedMode);
+  const question = modePool[crypto.randomInt(0, modePool.length)];
   const quizContent = getQuizContent(question);
   if (!quizContent) return false;
   const { prompt, options } = quizContent;
@@ -179,7 +226,7 @@ async function publishQuiz(chatId: number): Promise<boolean> {
   }
   const poll = await telegramApi<{ id: string }>('sendPoll', {
     chat_id: chatId,
-    question: `🎓 Daily Quiz | Grade ${question.gradeLevel || 12}\n${prompt}`.slice(0, 300),
+    question: `🎓 ${question.questionType.toUpperCase()} | Grade ${question.gradeLevel || 12} | ${question.difficulty}\n${prompt}`.slice(0, 300),
     options: options.map((option) => option.slice(0, 100)),
     type: 'quiz',
     correct_option_id: answerIndex,
@@ -313,13 +360,15 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
   }
   const command = text.split(/\s+/)[0].split('@')[0].toLowerCase();
   if (command === '/start' || command === '/help') {
-    await sendMessage(message.chat.id, '🎓 EthioEduPrep — barnoota, shaakala fi dorgommii!\n/quiz — Gaaffii shaakalaa\n/leaderboard — Sadarkaa torbanii\n/rules — Seera group\n/myid — ID kee ilaali\n\nChannel: https://t.me/EthioEduPrepOfficial\nGroup: https://t.me/EthPrepStudets');
+    await sendMessage(message.chat.id, '🎓 EthioEduPrep — barnoota, shaakala fi dorgommii!\n/quiz — Gaaffii gosa gara garaa (random)\n/quiz mcq — Multiple choice\n/quiz true_false — Dhugaa/Soba\n/quiz numerical — Herrega\n/quiz mcq 12 hard — Grade 12, ulfaataa\n/leaderboard — Sadarkaa torbanii\n/rules — Seera group\n/myid — ID kee ilaali\n\nChannel: https://t.me/EthioEduPrepOfficial\nGroup: https://t.me/EthPrepStudets');
   } else if (command === '/rules') {
     await sendMessage(message.chat.id, '📚 Seera group: wal kabajaa; link alaa hayyama malee hin maxxansinaa; spam fi ergaa irra deddeebiʼuu irraa fagaadhaa; arrabsoo, doorsisa fi odeeffannoo qormaataa hin mirkanoofne hin tamsaasinaa; gaaffii barnootaa irratti xiyyeeffadhaa.');
   } else if (command === '/myid' && message.from) {
     await sendMessage(message.chat.id, 'Telegram ID kee: ' + message.from.id, message.message_id);
   } else if (command === '/quiz' || command === '/challenge') {
-    if (message.chat.type === 'private' || isConfiguredGroup(message.chat.id)) await publishQuiz(message.chat.id);
+    if (message.chat.type === 'private' || isConfiguredGroup(message.chat.id)) {
+      await publishQuiz(message.chat.id, parseQuizRequest(text));
+    }
   } else if (command === '/leaderboard' || command === '/weekly' || command === '/rank') {
     if (isConfiguredGroup(message.chat.id)) await sendLeaderboard(message.chat.id);
   } else if (command === '/dailyquiz') {
