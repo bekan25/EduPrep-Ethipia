@@ -64,6 +64,8 @@ router.post('/submit', verifyFirebaseToken, async (req: AuthenticatedRequest, re
     const method = (settings.paymentMethods ?? []).find((m: any) => m.id === methodId && m.enabled !== false);
     if (!plan || !method) { res.status(400).json({ error: 'Selected plan or payment method is unavailable.' }); return; }
     const normalized = transactionId.trim().toUpperCase().replace(/\s+/g, '');
+    const [receiptExists] = await getFirebaseAdminStorageBucket().file(receiptPath).exists();
+    if (!receiptExists) { res.status(400).json({ error: 'Receipt upload was not found. Please upload it again.' }); return; }
     const transactionKey = crypto.createHash('sha256').update(normalized).digest('hex');
     const transactionRef = db.collection('paymentTransactions').doc(transactionKey);
     const paymentRef = db.collection('paymentSubmissions').doc();
@@ -146,12 +148,10 @@ router.post('/admin/submissions/:paymentId/review', verifyFirebaseToken, async (
       if (!paymentSnap.exists) throw new Error('NOT_FOUND');
       const payment = paymentSnap.data()!;
       if (payment.status !== 'pending') throw new Error('ALREADY_REVIEWED');
-      let userRef: FirebaseFirestore.DocumentReference | undefined;
-      let userSnap: FirebaseFirestore.DocumentSnapshot | undefined;
+      const userRef = action === 'approve' ? db.collection('users').doc(payment.userId) : null;
+      const userSnap = userRef ? await tx.get(userRef) : null;
       if (action === 'approve') {
-        userRef = db.collection('users').doc(payment.userId);
-        userSnap = await tx.get(userRef);
-        if (!userSnap.exists) throw new Error('USER_NOT_FOUND');
+        if (!userSnap?.exists || !userRef) throw new Error('USER_NOT_FOUND');
         const previous = userSnap.data()?.subscription;
         const now = Date.now();
         const previousExpiry = previous?.status === 'active' && previous?.expiresAt?.toMillis?.() > now
