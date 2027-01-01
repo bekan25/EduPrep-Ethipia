@@ -18,10 +18,10 @@ async function api(path: string, init: RequestInit = {}) {
   const user = auth.currentUser;
   if (!user) throw new Error('Please sign in again.');
   const token = await user.getIdToken();
-  const response = await fetch(path, {
-    ...init,
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...(init.headers || {}) },
-  });
+  const headers = new Headers(init.headers);
+  headers.set('Content-Type', 'application/json');
+  headers.set('Authorization', `Bearer ${token}`);
+  const response = await fetch(path, { ...init, headers });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error || 'Request failed. Please retry.');
   return data;
