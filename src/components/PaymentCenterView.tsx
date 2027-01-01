@@ -41,8 +41,8 @@ export function PaymentCenterView({ profile }: { profile: UserProfile }) {
   const [quarterly, setQuarterly] = useState('');
   const [yearly, setYearly] = useState('');
   const [accountName, setAccountName] = useState('');
-  const [accountNumber, setAccountNumber] = useState('');
-  const [methodName, setMethodName] = useState('Bank Transfer');
+  const [telebirrNumber, setTelebirrNumber] = useState('');
+  const [cbeNumber, setCbeNumber] = useState('');
   const [instructions, setInstructions] = useState('');
   const [enabled, setEnabled] = useState(true);
   const [reviewNote, setReviewNote] = useState('');
@@ -56,11 +56,13 @@ export function PaymentCenterView({ profile }: { profile: UserProfile }) {
     setMonthly(String(next.plans.find(p => p.id === 'monthly')?.amount ?? ''));
     setQuarterly(String(next.plans.find(p => p.id === 'quarterly')?.amount ?? ''));
     setYearly(String(next.plans.find(p => p.id === 'yearly')?.amount ?? ''));
-    const method = next.paymentMethods[0];
-    if (method) {
-      setAccountName(method.accountName); setAccountNumber(method.accountNumber);
-      setMethodName(method.name); setInstructions(method.instructions);
-    }
+    const telebirr = next.paymentMethods.find(method => method.id === 'telebirr');
+    const cbe = next.paymentMethods.find(method => method.id === 'cbe');
+    const firstMethod = next.paymentMethods[0];
+    setAccountName(telebirr?.accountName ?? cbe?.accountName ?? firstMethod?.accountName ?? '');
+    setTelebirrNumber(telebirr?.accountNumber ?? '');
+    setCbeNumber(cbe?.accountNumber ?? '');
+    setInstructions(firstMethod?.instructions ?? '');
     if (isAdmin) {
       const result = await api('/api/payments/admin/submissions?status=pending');
       setPayments(result.payments || []);
@@ -106,12 +108,11 @@ export function PaymentCenterView({ profile }: { profile: UserProfile }) {
         { id: 'yearly', name: 'Yearly Premium', amount: Number(yearly), durationDays: 365 },
       ].filter(p => Number.isFinite(p.amount) && p.amount > 0);
       if (!plans.length) throw new Error('Enter at least one valid plan price.');
-      const paymentMethods: Method[] = accountName.trim() && accountNumber.trim() ? [{
-        id: 'bank-transfer', name: methodName.trim() || 'Bank Transfer',
-        accountName: accountName.trim(), accountNumber: accountNumber.trim(),
-        instructions: instructions.trim(), enabled: true,
-      }] : [];
-      if (!paymentMethods.length) throw new Error('Enter the receiving account name and number.');
+      const paymentMethods: Method[] = [
+        ...(telebirrNumber.trim() ? [{ id: 'telebirr', name: 'Telebirr', accountName: accountName.trim(), accountNumber: telebirrNumber.trim(), instructions: instructions.trim(), enabled: true }] : []),
+        ...(cbeNumber.trim() ? [{ id: 'cbe', name: 'CBE', accountName: accountName.trim(), accountNumber: cbeNumber.trim(), instructions: instructions.trim(), enabled: true }] : []),
+      ];
+      if (!accountName.trim() || !paymentMethods.length) throw new Error('Enter the account holder name and at least one Telebirr or CBE account number.');
       await api('/api/payments/admin/config', {
         method: 'PUT', body: JSON.stringify({ enabled, plans, paymentMethods }),
       });
@@ -174,9 +175,9 @@ export function PaymentCenterView({ profile }: { profile: UserProfile }) {
             <label className="text-sm">Yearly price (ETB)<input type="number" min="1" value={yearly} onChange={e => setYearly(e.target.value)} className="neu-input mt-1 w-full rounded-lg p-2" /></label>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className="text-sm">Payment method name<input value={methodName} onChange={e => setMethodName(e.target.value)} className="neu-input mt-1 w-full rounded-lg p-2" /></label>
-            <label className="text-sm">Account holder name<input value={accountName} onChange={e => setAccountName(e.target.value)} className="neu-input mt-1 w-full rounded-lg p-2" /></label>
-            <label className="text-sm sm:col-span-2">Account / phone number<input value={accountNumber} onChange={e => setAccountNumber(e.target.value)} className="neu-input mt-1 w-full rounded-lg p-2" /></label>
+            <label className="text-sm sm:col-span-2">Account holder name<input value={accountName} onChange={e => setAccountName(e.target.value)} className="neu-input mt-1 w-full rounded-lg p-2" placeholder="Name shown on both accounts" /></label>
+            <label className="text-sm">Telebirr phone number<input value={telebirrNumber} onChange={e => setTelebirrNumber(e.target.value)} inputMode="tel" className="neu-input mt-1 w-full rounded-lg p-2" placeholder="09XXXXXXXX" /></label>
+            <label className="text-sm">CBE account number<input value={cbeNumber} onChange={e => setCbeNumber(e.target.value)} inputMode="numeric" className="neu-input mt-1 w-full rounded-lg p-2" placeholder="Enter CBE account number" /></label>
             <label className="text-sm sm:col-span-2">Payment instructions<textarea value={instructions} onChange={e => setInstructions(e.target.value)} rows={3} className="neu-input mt-1 w-full rounded-lg p-2" placeholder="Explain how students should pay." /></label>
           </div>
           <button type="button" disabled={busy} onClick={() => void saveSettings()} className="btn-neu-primary min-h-11 rounded-xl px-5 text-sm font-semibold disabled:opacity-50">{busy ? 'Saving…' : 'Save payment settings'}</button>
