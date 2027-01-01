@@ -1,26 +1,9 @@
 import type { NextFunction, Request, Response } from 'express';
-import { getApp, getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
-import fs from 'node:fs';
-import path from 'node:path';
+import { getFirebaseAdminApp } from './firebaseAdmin.ts';
 
-interface FirebaseAppletConfig {
-  projectId: string;
-}
-
-function loadProjectId(): string {
-  const configPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
-  const raw = fs.readFileSync(configPath, 'utf8');
-  const parsed = JSON.parse(raw) as FirebaseAppletConfig;
-  if (!parsed.projectId || parsed.projectId === 'remixed-project-id') {
-    throw new Error('Firebase projectId is missing or still a placeholder in firebase-applet-config.json.');
-  }
-  return parsed.projectId;
-}
-
-// Initialize Firebase Admin SDK with projectId only (no IAM required for verifyIdToken without checkRevoked)
-const projectId = loadProjectId();
-const adminApp = getApps().length > 0 ? getApp() : initializeApp({ projectId });
+// Shared Admin SDK initialization uses FIREBASE_SERVICE_ACCOUNT_JSON on Render.
+const adminApp = getFirebaseAdminApp();
 const adminAuth = getAuth(adminApp);
 
 export interface AuthenticatedCaller {
