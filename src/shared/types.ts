@@ -54,6 +54,15 @@ export interface UserProfile {
   notificationsEnabled: boolean;
   createdAt?: unknown;
   updatedAt?: unknown;
+  subscription?: {
+    status: 'active' | 'expired' | 'cancelled';
+    planId: string;
+    planName: string;
+    startedAt?: unknown;
+    expiresAt?: { toDate?: () => Date; toMillis?: () => number } | unknown;
+    paymentId?: string;
+    updatedAt?: unknown;
+  };
 }
 
 export interface Subject {
