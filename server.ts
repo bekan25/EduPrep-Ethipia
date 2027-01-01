@@ -431,7 +431,7 @@ app.post('/api/exams/micro-quiz', verifyFirebaseToken, async (req: Authenticated
   const topicTerm = (topic || '').trim().toLowerCase();
 
   try {
-    const { questions: bank } = await loadVerifiedEntranceQuestions(uid);
+    const { questions: bank } = await loadVerifiedEntranceQuestions(uid, language);
     const subjectPool = subjectId && subjectId !== 'all'
       ? bank.filter((q) => q.subjectId === subjectId)
       : bank;
