@@ -1,8 +1,7 @@
 import crypto from 'node:crypto';
 import { Buffer } from 'node:buffer';
 import { Router, type Request, type Response } from 'express';
-import { getFirestore } from 'firebase-admin/firestore';
-import { getFirebaseAdminApp } from './firebaseAdmin.ts';
+import { getFirebaseAdminFirestore } from './firebaseAdmin.ts';
 import { GoogleGenAI } from '@google/genai';
 
 const tutor = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || '' });
@@ -59,7 +58,7 @@ function verifyInitData(initData: string, token: string): Record<string, unknown
 }
 
 function database() {
-  return getFirestore(getFirebaseAdminApp());
+  return getFirebaseAdminFirestore();
 }
 async function sendText(chatId: number, text: string, replyMarkup?: Record<string, unknown>) {
   await api('sendMessage', {
