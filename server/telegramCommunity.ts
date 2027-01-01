@@ -36,13 +36,14 @@ async function loadPublishedQuestionBank(grade: GradeLevel): Promise<QuestionIte
   return [...new Map([...natural, ...social].map((question) => [question.id, question])).values()];
 }
 const API_BASE = 'https://api.telegram.org';
-const messageWindows = new Map<string, { startedAt: number; count: number; warnedAt: number }>();
+const messageWindows = new Map<string, { startedAt: number; count: number; warnedAt: number; lastTextHash: string; lastTextAt: number }>();
 
 type TelegramUser = { id: number; is_bot?: boolean; first_name?: string; username?: string };
 type TelegramMessage = {
   message_id: number;
   date: number;
   text?: string;
+  caption?: string;
   chat: { id: number; type: string; title?: string };
   from?: TelegramUser;
 };
@@ -105,9 +106,33 @@ function isoWeekKey(date = new Date()): string {
   day.setUTCDate(day.getUTCDate() + 4 - weekday);
   const yearStart = new Date(Date.UTC(day.getUTCFullYear(), 0, 1));
   const week = Math.ceil((((day.getTime() - yearStart.getTime()) / 86400000) + 1) / 7);
-  return `${day.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
+  return String(day.getUTCFullYear()) + '-W' + String(week).padStart(2, '0');
 }
-
+function addisDateKey(date = new Date()): string {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Addis_Ababa', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(date);
+  const part = (type: string) => parts.find((item) => item.type === type)?.value || '';
+  return part('year') + '-' + part('month') + '-' + part('day');
+}
+async function runScheduledJob(jobKey: string, action: () => Promise<void>): Promise<boolean> {
+  const ref = telegramDb().collection('telegramScheduledJobs').doc(jobKey);
+  const claimed = await telegramDb().runTransaction(async (transaction) => {
+    const snapshot = await transaction.get(ref);
+    const data = snapshot.data();
+    if (data?.status === 'completed') return false;
+    if (data?.status === 'processing' && Date.now() - Number(data.startedAtMs || 0) < 5 * 60_000) return false;
+    transaction.set(ref, { status: 'processing', startedAtMs: Date.now(), updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    return true;
+  });
+  if (!claimed) return false;
+  try {
+    await action();
+    await ref.set({ status: 'completed', completedAt: FieldValue.serverTimestamp() }, { merge: true });
+    return true;
+  } catch (error) {
+    await ref.set({ status: 'failed', failedAt: FieldValue.serverTimestamp() }, { merge: true });
+    throw error;
+  }
+}
 function correctOptionIndex(question: QuestionItem, options: string[]): number {
   const answer = question.correctAnswer.trim();
   const letter = answer.match(/^([A-J])(?:[).:]|$)/i)?.[1]?.toUpperCase();
@@ -232,41 +257,54 @@ async function sendLeaderboard(chatId: number): Promise<void> {
   await sendMessage(chatId, `🏆 WEEKLY LEADERBOARD — ${weekKey}\n\n${lines.join('\n')}\n\nGaaffii shaakalaa: /quiz`);
 }
 
+function containsUnapprovedLink(text: string): boolean {
+  const urls = text.match(/(?:https?:\/\/|www\.)[^\s]+|(?:t\.me|telegram\.me)\/[^\s]+/gi) || [];
+  const allowedHosts = new Set(['t.me', 'www.t.me', 'telegram.me', 'www.telegram.me', 'eduprep-ethipia-preview.onrender.com']);
+  return urls.some((raw) => {
+    try {
+      const url = new URL(raw.startsWith('http') ? raw : 'https://' + raw);
+      const host = url.hostname.toLowerCase();
+      const allowedPath = ['t.me', 'www.t.me', 'telegram.me', 'www.telegram.me'].includes(host)
+        && ['/EthioEduPrepOfficial', '/EthPrepStudets', '/EthioEduPrepBot'].includes(url.pathname.replace(/\/$/, ''));
+      return !allowedHosts.has(host) || (!allowedPath && host !== 'eduprep-ethipia-preview.onrender.com');
+    } catch { return true; }
+  });
+}
 async function moderateMessage(message: TelegramMessage): Promise<boolean> {
   if (!message.from || !isConfiguredGroup(message.chat.id) || telegramAdmins().has(String(message.from.id))) return false;
-  const text = message.text || '';
-  const hasLink = /(?:https?:\/\/|www\.|t\.me\/|telegram\.me\/)/i.test(text);
-  const key = `${message.chat.id}:${message.from.id}`;
+  const text = (message.text || message.caption || '').trim();
+  const key = String(message.chat.id) + ':' + String(message.from.id);
   const now = Date.now();
+  const hash = crypto.createHash('sha256').update(text.toLowerCase()).digest('hex');
   const current = messageWindows.get(key);
-  const window = !current || now - current.startedAt > 10_000
-    ? { startedAt: now, count: 1, warnedAt: 0 }
-    : { ...current, count: current.count + 1 };
+  const fresh = !current || now - current.startedAt > 8_000;
+  const window = fresh ? { startedAt: now, count: 1, warnedAt: 0, lastTextHash: '', lastTextAt: 0 } : { ...current, count: current.count + 1 };
+  const linkSpam = containsUnapprovedLink(text);
+  const duplicateSpam = Boolean(text) && window.lastTextHash === hash && now - window.lastTextAt < 30_000;
+  const floodSpam = window.count > 5;
+  window.lastTextHash = hash;
+  window.lastTextAt = now;
   messageWindows.set(key, window);
-  const spam = hasLink || window.count > 6;
-  if (!spam || (window.warnedAt && now - window.warnedAt < 60_000)) return false;
+  const reason = linkSpam ? 'unapproved_link' : duplicateSpam ? 'repeated_message' : floodSpam ? 'message_flood' : '';
+  if (!reason || (window.warnedAt && now - window.warnedAt < 60_000)) return false;
   window.warnedAt = now;
+  const deleteEnabled = process.env.TELEGRAM_AUTO_DELETE_SPAM === 'true';
   await telegramDb().collection('telegramModerationEvents').add({
-    chatId: message.chat.id,
-    messageId: message.message_id,
-    userId: String(message.from.id),
-    reason: hasLink ? 'unapproved_link' : 'message_rate',
-    action: process.env.TELEGRAM_AUTO_DELETE_SPAM === 'true' ? 'delete_attempted' : 'warned',
-    createdAt: FieldValue.serverTimestamp(),
+    chatId: message.chat.id, messageId: message.message_id, userId: String(message.from.id),
+    reason, action: deleteEnabled ? 'delete_attempted' : 'warned', createdAt: FieldValue.serverTimestamp(),
   });
-  if (process.env.TELEGRAM_AUTO_DELETE_SPAM === 'true') {
+  if (deleteEnabled) {
     try {
       await telegramApi('deleteMessage', { chat_id: message.chat.id, message_id: message.message_id });
-      await sendMessage(message.chat.id, `⚠️ ${displayName(message.from)}: Link ykn spam hayyama malee hin maxxansinaa.`, message.message_id);
+      await sendMessage(message.chat.id, '⚠️ ' + displayName(message.from) + ': Spam ykn link hayyama hin qabne hin maxxansinaa.');
     } catch {
-      await sendMessage(message.chat.id, '⚠️ Spam/link shakkisiisaa argame. Admin akka ilaaluuf galmaaʼeera.', message.message_id);
+      await sendMessage(message.chat.id, '⚠️ Ergaa seera cabsu shakkisiisaa argame; admin akka ilaaluuf galmaaʼeera.');
     }
   } else {
-    await sendMessage(message.chat.id, '⚠️ Yaadachiisa: link hayyama malee maxxansuu fi ergaa irra deddeebiʼuu hin hayyamamu. Seera group kabajaa.', message.message_id);
+    await sendMessage(message.chat.id, '⚠️ Yaadachiisa: link hayyama hin qabne, ergaa irra deddeebiʼuu fi spam hin hayyamamu. Seera group kabajaa.');
   }
   return true;
 }
-
 async function handleMessage(message: TelegramMessage): Promise<void> {
   const text = (message.text || '').trim();
   if (!text.startsWith('/')) {
@@ -275,22 +313,25 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
   }
   const command = text.split(/\s+/)[0].split('@')[0].toLowerCase();
   if (command === '/start' || command === '/help') {
-    await sendMessage(message.chat.id,
-      '🎓 EthioEduPrep Bot\n/start — Jalqabi\n/quiz — Daily quiz shaakali\n/leaderboard — Sadarkaa torbanii ilaali\n/rules — Seera group ilaali');
+    await sendMessage(message.chat.id, '🎓 EthioEduPrep — barnoota, shaakala fi dorgommii!\n/quiz — Gaaffii shaakalaa\n/leaderboard — Sadarkaa torbanii\n/rules — Seera group\n/myid — ID kee ilaali\n\nChannel: https://t.me/EthioEduPrepOfficial\nGroup: https://t.me/EthPrepStudets');
   } else if (command === '/rules') {
-    await sendMessage(message.chat.id,
-      '📚 Seera group: wal kabajaa; spam/link hayyama malee hin maxxansinaa; arrabsoo fi doorsisa irraa fagaadhaa; odeeffannoo qormaataa hin mirkanoofne hin tamsaasinaa; gaaffii barnootaa irratti xiyyeeffadhaa.');
+    await sendMessage(message.chat.id, '📚 Seera group: wal kabajaa; link alaa hayyama malee hin maxxansinaa; spam fi ergaa irra deddeebiʼuu irraa fagaadhaa; arrabsoo, doorsisa fi odeeffannoo qormaataa hin mirkanoofne hin tamsaasinaa; gaaffii barnootaa irratti xiyyeeffadhaa.');
   } else if (command === '/myid' && message.from) {
-    await sendMessage(message.chat.id, `Telegram ID kee: ${message.from.id}`, message.message_id);
-  } else if (command === '/quiz') {
+    await sendMessage(message.chat.id, 'Telegram ID kee: ' + message.from.id, message.message_id);
+  } else if (command === '/quiz' || command === '/challenge') {
     if (message.chat.type === 'private' || isConfiguredGroup(message.chat.id)) await publishQuiz(message.chat.id);
-  } else if (command === '/leaderboard' || command === '/weekly') {
+  } else if (command === '/leaderboard' || command === '/weekly' || command === '/rank') {
     if (isConfiguredGroup(message.chat.id)) await sendLeaderboard(message.chat.id);
   } else if (command === '/dailyquiz') {
-    if (isConfiguredGroup(message.chat.id) && message.from && telegramAdmins().has(String(message.from.id))) {
-      await publishQuiz(message.chat.id);
-    } else {
+    if (isConfiguredGroup(message.chat.id) && message.from && telegramAdmins().has(String(message.from.id))) await publishQuiz(message.chat.id);
+    else await sendMessage(message.chat.id, 'Admin qofa command kana fayyadamuu dandaʼa.');
+  } else if (command === '/modstats') {
+    if (!message.from || !telegramAdmins().has(String(message.from.id))) {
       await sendMessage(message.chat.id, 'Admin qofa command kana fayyadamuu dandaʼa.');
+    } else {
+      const since = new Date(Date.now() - 24 * 60 * 60_000);
+      const events = await telegramDb().collection('telegramModerationEvents').where('createdAt', '>=', since).limit(500).get();
+      await sendMessage(message.chat.id, '🛡 Moderation — 24h\nEvents: ' + events.size + '\nAuto-delete: ' + (process.env.TELEGRAM_AUTO_DELETE_SPAM === 'true' ? 'ON' : 'OFF'));
     }
   }
 }
@@ -314,8 +355,26 @@ export async function handleTelegramUpdate(update: TelegramUpdate): Promise<void
   }
 }
 
-export async function publishDailyTelegramQuiz(): Promise<boolean> {
+function configuredGroupId(): number {
   const groupId = Number(process.env.TELEGRAM_GROUP_ID);
   if (!Number.isSafeInteger(groupId) || groupId === 0) throw new Error('TELEGRAM_GROUP_ID is not configured.');
-  return publishQuiz(groupId);
+  return groupId;
+}
+export async function publishDailyTelegramQuiz(): Promise<boolean> {
+  return runScheduledJob('daily-quiz-' + addisDateKey(), async () => {
+    await sendMessage(configuredGroupId(), '🌅 Akkam jirtu barattoota! Daily Quiz haaraan as jira. Deebii keessan kennaa; qabxii keessan leaderboard irratti wal bira qabaa. 🏆');
+    const published = await publishQuiz(configuredGroupId());
+    if (!published) throw new Error('Daily quiz was not published.');
+  });
+}
+export async function sendDailyTelegramReminder(): Promise<boolean> {
+  return runScheduledJob('daily-reminder-' + addisDateKey(), async () => {
+    await sendMessage(configuredGroupId(), '⏰ Yaadachiisa shaakalaa: harʼa gaaffii Daily Quiz hin deebifne? /quiz barreessaa; dorgommii torbanii keessatti hirmaadhaa! 📚');
+  });
+}
+export async function publishWeeklyTelegramLeaderboard(): Promise<boolean> {
+  return runScheduledJob('weekly-leaderboard-' + addisDateKey(), async () => {
+    await sendMessage(configuredGroupId(), '🏁 Dorgommiin torbanii xumuramaa jira! Kunoo sadarkaa barattootaa:');
+    await sendLeaderboard(configuredGroupId());
+  });
 }
