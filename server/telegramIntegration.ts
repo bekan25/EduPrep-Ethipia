@@ -88,13 +88,13 @@ async function saveStudentProfile(id: number, patch: Partial<StudentProfile>, na
 }
 function menuKeyboard() {
   return { inline_keyboard: [
-    [{ text: '🎓 Grade', callback_data: 'menu:grade' }, { text: '📚 Subject', callback_data: 'menu:subject' }],
-    [{ text: '🧪 Stream', callback_data: 'menu:stream' }, { text: '🌍 Location', callback_data: 'menu:location' }],
-    [{ text: '📝 Daily Quiz', callback_data: 'action:quiz' }, { text: '📖 Study Notes', callback_data: 'action:notes' }],
-    [{ text: '🏆 Weekly Challenge', callback_data: 'action:challenge' }, { text: '🥇 Leaderboard', callback_data: 'action:leaderboard' }],
-    [{ text: '💡 Exam Tips', callback_data: 'action:tips' }],
-    [{ text: '🤖 AI Tutor', callback_data: 'action:tutor' }, { text: '📊 Exam Readiness', callback_data: 'action:readiness' }],
-    [{ text: '🔔 Notifications', callback_data: 'action:notifications' }],
+    [{ text: '🚀 Start Daily Quiz', callback_data: 'action:quiz' }],
+    [{ text: '🎓 Choose Grade', callback_data: 'menu:grade' }, { text: '🧪 Choose Stream', callback_data: 'menu:stream' }],
+    [{ text: '📚 Choose Subject', callback_data: 'menu:subject' }, { text: '🌍 Location', callback_data: 'menu:location' }],
+    [{ text: '🤖 AI Tutor', callback_data: 'action:tutor' }, { text: '📖 Study Materials', callback_data: 'action:notes' }],
+    [{ text: '📊 Exam Readiness', callback_data: 'action:readiness' }, { text: '🏆 Leaderboard', callback_data: 'action:leaderboard' }],
+    [{ text: '🎯 Weekly Challenge', callback_data: 'action:challenge' }, { text: '💡 Exam Tips', callback_data: 'action:tips' }],
+    [{ text: '🔔 Notification Settings', callback_data: 'action:notifications' }],
   ] };
 }
 async function showProfileMenu(chatId: number, id: number, section: string) {
@@ -121,7 +121,44 @@ async function showProfileMenu(chatId: number, id: number, section: string) {
 }
 async function showMainMenu(chatId: number, id: number, name: string) {
   const p = await getStudentProfile(id);
-  await sendText(chatId, `👋 Akkam ${name}! Baga gara EthioEduPrep dhuftan.\n\n🎓 Grade: ${p.grade ? `Grade ${p.grade}` : 'Not set'}\n📚 Subject: ${p.subject || 'Not set'}\n🧪 Stream: ${p.stream || 'Not set'}\n🌍 Location: ${p.location || 'Not set'}\n⭐ XP: ${p.xp || 0}  ·  🔥 Streak: ${p.streak || 0} days\n🔔 Notifications: ${p.notificationsEnabled ? 'ON' : 'OFF'}\n\nFilannoo kee qindeessi; quiz fi barnoota siif mijatu argatta.\n\nCommands: /profile /grade /subject /stream /location /quiz /ask /readiness /notify /mute /notes /challenge /leaderboard /tips`, menuKeyboard());
+  const studentName = name.replace(/[\\r\\n]/g, ' ').trim().slice(0, 45) || 'Student';
+  const xp = Math.max(0, Number(p.xp || 0));
+  const streak = Math.max(0, Number(p.streak || 0));
+  const level = Math.floor(xp / 250) + 1;
+  const levelProgress = xp % 250;
+  const filled = Math.min(10, Math.floor(levelProgress / 25));
+  const progressBar = '▰'.repeat(filled) + '▱'.repeat(10 - filled);
+  const streamLabel = p.stream === 'natural' ? 'Natural Science' : p.stream === 'social' ? 'Social Science' : p.stream === 'both' ? 'Both' : 'Not selected';
+  const subjectLabel = SUBJECTS.find((subject) => subject.id === p.subject)?.label || 'Not selected';
+  const setupNeeded = !p.grade || !p.stream || !p.subject;
+  const profileLines = [
+    `🎓 Grade       ${p.grade ? `Grade ${p.grade}` : 'Not selected'}`,
+    `🧪 Stream      ${streamLabel}`,
+    `📚 Subject     ${subjectLabel}`,
+    `🌍 Location    ${p.location === 'ethiopia' ? 'Ethiopia 🇪🇹' : p.location === 'abroad' ? 'Abroad 🌍' : 'Not selected'}`,
+  ];
+  const message = [
+    '🎓 ETHIOPREP  •  STUDENT HUB',
+    '━━━━━━━━━━━━━━━━━━━━',
+    `👋 Akkam, ${studentName}!`,
+    'Baga gara EthioEduPrep dhuftan.',
+    '',
+    `⭐ ${xp} XP     🏅 Level ${level}     🔥 ${streak}-day streak`,
+    `${progressBar}  ${levelProgress}/250 XP to next level`,
+    '',
+    '👤 YOUR LEARNING PROFILE',
+    ...profileLines,
+    `🔔 Notifications  ${p.notificationsEnabled ? 'ON' : 'OFF'}`,
+    '',
+    setupNeeded
+      ? '✨ Jalqaba profile kee guuti: Grade, Stream fi Subject filadhu.'
+      : '🚀 Qophiidha! Daily Quiz jalqabi; guyyaa guyyaan shaakali.',
+    '',
+    '━━━━━━━━━━━━━━━━━━━━',
+    'Choose an option below • Filannoo kee gadii keessaa filadhu.',
+    'Help: /help  |  Profile: /profile',
+  ].join('\\n');
+  await sendText(chatId, message, menuKeyboard());
 }
 async function sendExamTips(chatId: number) {
   await sendText(chatId, '💡 Exam Tips\n\n1. Gaaffii hunda of eeggannoodhaan dubbisi.\n2. Yeroo qormaataa qoodadhu.\n3. Filannoowwan hunda madaali.\n4. Gaaffilee dogoggorte irra deebi’ii baradhu.\n5. Hirriba gahaa argadhu.');
