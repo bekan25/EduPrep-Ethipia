@@ -165,6 +165,60 @@ router.post('/santimpay/checkout', verifyFirebaseToken, async (req: Authenticate
   }
 });
 
+async function applySandboxTransaction(txn: Record<string, any>): Promise<void> {
+  const paymentRef = db.collection('paymentSubmissions').doc(txn.thirdPartyId);
+  const callbackKey = crypto.createHash('sha256').update(`${txn.txnId}:${txn.Status}`).digest('hex');
+  const callbackRef = db.collection('santimpayCallbacks').doc(callbackKey);
+  await db.runTransaction(async (tx) => {
+    const [paymentSnap, callbackSnap] = await Promise.all([tx.get(paymentRef), tx.get(callbackRef)]);
+    if (callbackSnap.exists) return;
+    if (!paymentSnap.exists) throw new Error('PAYMENT_NOT_FOUND');
+    const payment = paymentSnap.data()!;
+    if (payment.provider !== 'santimpay' || payment.santimpayId !== txn.thirdPartyId ||
+        payment.currency !== txn.currency || Math.abs(Number(payment.amount) - Number(txn.adjustedAmount ?? txn.totalAmount)) > 0.01) {
+      throw new Error('PAYMENT_MISMATCH');
+    }
+    const finalStatuses = ['COMPLETED', 'FAILED', 'CANCELLED'];
+    if (finalStatuses.includes(payment.santimpayStatus)) {
+      tx.create(callbackRef, { paymentId: paymentRef.id, status: txn.Status, ignored: true, receivedAt: FieldValue.serverTimestamp() });
+      return;
+    }
+    const userRef = txn.Status === 'COMPLETED' ? db.collection('users').doc(payment.userId) : null;
+    const userSnap = userRef ? await tx.get(userRef) : null;
+    tx.create(callbackRef, { paymentId: paymentRef.id, status: txn.Status, receivedAt: FieldValue.serverTimestamp() });
+    const final = finalStatuses.includes(txn.Status);
+    tx.update(paymentRef, {
+      status: txn.Status === 'COMPLETED' ? 'approved' : txn.Status === 'FAILED' || txn.Status === 'CANCELLED' ? 'rejected' : 'pending',
+      santimpayStatus: txn.Status, santimpayTxnId: txn.txnId,
+      santimpayMessage: String(txn.message ?? '').slice(0, 200),
+      reviewedAt: final ? FieldValue.serverTimestamp() : null,
+    });
+    if (txn.Status === 'COMPLETED') {
+      if (!userRef || !userSnap?.exists) throw new Error('USER_NOT_FOUND');
+      const previous = userSnap.data()?.subscription;
+      const now = Date.now();
+      const previousExpiry = previous?.status === 'active' && previous?.expiresAt?.toMillis?.() > now
+        ? previous.expiresAt.toMillis() : now;
+      tx.update(userRef, {
+        subscription: {
+          status: 'active', planId: payment.planId, planName: payment.planName,
+          startedAt: FieldValue.serverTimestamp(),
+          expiresAt: new Date(previousExpiry + Number(payment.durationDays) * 86400000),
+          paymentId: paymentRef.id, provider: 'santimpay', updatedAt: FieldValue.serverTimestamp(),
+        },
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      const auditRef = db.collection('auditLogs').doc();
+      tx.create(auditRef, {
+        actorUid: 'santimpay-sandbox', actorRole: 'admin', action: 'SANTIMPAY_SANDBOX_PAYMENT_COMPLETED',
+        targetType: 'payment', targetId: paymentRef.id,
+        summary: `Sandbox payment completed for user ${payment.userId}.`,
+        createdAt: FieldValue.serverTimestamp(),
+      });
+    }
+  });
+}
+
 // Public callback: a signed ES256 token is mandatory; browser redirects never grant Premium.
 router.post('/santimpay/callback', async (req, res) => {
   let txn: Record<string, any>;
@@ -190,61 +244,51 @@ router.post('/santimpay/callback', async (req, res) => {
   }
 
   try {
-    const paymentRef = db.collection('paymentSubmissions').doc(txn.thirdPartyId);
-    const callbackKey = crypto.createHash('sha256').update(`${txn.txnId}:${txn.Status}`).digest('hex');
-    const callbackRef = db.collection('santimpayCallbacks').doc(callbackKey);
-    await db.runTransaction(async (tx) => {
-      const [paymentSnap, callbackSnap] = await Promise.all([tx.get(paymentRef), tx.get(callbackRef)]);
-      if (callbackSnap.exists) return;
-      if (!paymentSnap.exists) throw new Error('PAYMENT_NOT_FOUND');
-      const payment = paymentSnap.data()!;
-      if (payment.provider !== 'santimpay' || payment.santimpayId !== txn.thirdPartyId ||
-          payment.currency !== txn.currency || Math.abs(Number(payment.amount) - Number(txn.adjustedAmount ?? txn.totalAmount)) > 0.01) {
-        throw new Error('PAYMENT_MISMATCH');
-      }
-      const finalStatuses = ['COMPLETED', 'FAILED', 'CANCELLED'];
-      if (finalStatuses.includes(payment.santimpayStatus)) {
-        tx.create(callbackRef, { paymentId: paymentRef.id, status: txn.Status, ignored: true, receivedAt: FieldValue.serverTimestamp() });
-        return;
-      }
-      const userRef = txn.Status === 'COMPLETED' ? db.collection('users').doc(payment.userId) : null;
-      const userSnap = userRef ? await tx.get(userRef) : null;
-      tx.create(callbackRef, { paymentId: paymentRef.id, status: txn.Status, receivedAt: FieldValue.serverTimestamp() });
-      const final = finalStatuses.includes(txn.Status);
-      tx.update(paymentRef, {
-        status: txn.Status === 'COMPLETED' ? 'approved' : txn.Status === 'FAILED' || txn.Status === 'CANCELLED' ? 'rejected' : 'pending',
-        santimpayStatus: txn.Status, santimpayTxnId: txn.txnId,
-        santimpayMessage: String(txn.message ?? '').slice(0, 200),
-        reviewedAt: final ? FieldValue.serverTimestamp() : null,
-      });
-      if (txn.Status === 'COMPLETED') {
-        if (!userRef || !userSnap?.exists) throw new Error('USER_NOT_FOUND');
-        const previous = userSnap.data()?.subscription;
-        const now = Date.now();
-        const previousExpiry = previous?.status === 'active' && previous?.expiresAt?.toMillis?.() > now
-          ? previous.expiresAt.toMillis() : now;
-        tx.update(userRef, {
-          subscription: {
-            status: 'active', planId: payment.planId, planName: payment.planName,
-            startedAt: FieldValue.serverTimestamp(),
-            expiresAt: new Date(previousExpiry + Number(payment.durationDays) * 86400000),
-            paymentId: paymentRef.id, provider: 'santimpay', updatedAt: FieldValue.serverTimestamp(),
-          },
-          updatedAt: FieldValue.serverTimestamp(),
-        });
-        const auditRef = db.collection('auditLogs').doc();
-        tx.create(auditRef, {
-          actorUid: 'santimpay-sandbox', actorRole: 'admin', action: 'SANTIMPAY_SANDBOX_PAYMENT_COMPLETED',
-          targetType: 'payment', targetId: paymentRef.id,
-          summary: `Sandbox payment completed for user ${payment.userId}.`,
-          createdAt: FieldValue.serverTimestamp(),
-        });
-      }
-    });
+    await applySandboxTransaction(txn);
     res.sendStatus(200);
   } catch (error) {
     console.error('SantimPay callback processing failed:', error);
     res.sendStatus(400);
+  }
+});
+
+// Owner-triggered status reconciliation covers callbacks that were lost while Preview was unavailable.
+router.post('/santimpay/status/:paymentId', verifyFirebaseToken, async (req: AuthenticatedRequest, res) => {
+  try {
+    const { merchantId } = sandboxConfig();
+    const paymentId = String(req.params.paymentId);
+    const paymentSnap = await db.collection('paymentSubmissions').doc(paymentId).get();
+    if (!paymentSnap.exists || paymentSnap.data()?.userId !== req.auth!.uid) {
+      res.status(404).json({ error: 'Payment not found.' }); return;
+    }
+    const payment = paymentSnap.data()!;
+    if (payment.provider !== 'santimpay') { res.status(400).json({ error: 'This is not a SantimPay payment.' }); return; }
+    if (['approved', 'rejected'].includes(payment.status)) {
+      res.json({ status: payment.status, providerStatus: payment.santimpayStatus ?? null }); return;
+    }
+    const now = Math.floor(Date.now() / 1000);
+    const response = await fetch('https://sandbox.santimpay.com/api/v1/gateway/fetch-transaction-status', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        id: payment.santimpayId, merchantId, fullParams: true,
+        signedToken: signedToken({ id: payment.santimpayId, merId: merchantId, exp: now + 300 }),
+      }),
+      signal: AbortSignal.timeout(30_000),
+    });
+    const answer = await response.json() as { data?: Record<string, any>; reason?: string; Reason?: string };
+    if (!response.ok || !answer.data) {
+      res.status(502).json({ error: answer.reason ?? answer.Reason ?? 'Could not verify payment status with SantimPay sandbox.' }); return;
+    }
+    const txn = answer.data;
+    if (txn.thirdPartyId !== payment.santimpayId || txn.merId !== merchantId) {
+      res.status(502).json({ error: 'SantimPay status did not match this payment.' }); return;
+    }
+    await applySandboxTransaction(txn);
+    const refreshed = await paymentSnap.ref.get();
+    res.json({ status: refreshed.data()?.status, providerStatus: refreshed.data()?.santimpayStatus ?? null });
+  } catch (error) {
+    console.error('SantimPay status reconciliation failed:', error);
+    res.status(503).json({ error: 'Could not refresh payment status.' });
   }
 });
 
