@@ -121,7 +121,7 @@ async function showProfileMenu(chatId: number, id: number, section: string) {
 }
 async function showMainMenu(chatId: number, id: number, name: string) {
   const p = await getStudentProfile(id);
-  await sendText(chatId, `👋 Akkam ${name}! Baga gara EthioEduPrep dhuftan.\n\n🎓 Grade: ${p.grade ? `Grade ${p.grade}` : 'Not set'}\n📚 Subject: ${p.subject || 'Not set'}\n🧪 Stream: ${p.stream || 'Not set'}\n🌍 Location: ${p.location || 'Not set'}\n\nFilannoo kee qindeessi; quiz fi barnoota siif mijatu argatta.\n\nCommands: /profile /grade /subject /stream /location /quiz /notes /challenge /leaderboard /tips`, menuKeyboard());
+  await sendText(chatId, `👋 Akkam ${name}! Baga gara EthioEduPrep dhuftan.\n\n🎓 Grade: ${p.grade ? `Grade ${p.grade}` : 'Not set'}\n📚 Subject: ${p.subject || 'Not set'}\n🧪 Stream: ${p.stream || 'Not set'}\n🌍 Location: ${p.location || 'Not set'}\n⭐ XP: ${p.xp || 0}  ·  🔥 Streak: ${p.streak || 0} days\n🔔 Notifications: ${p.notificationsEnabled ? 'ON' : 'OFF'}\n\nFilannoo kee qindeessi; quiz fi barnoota siif mijatu argatta.\n\nCommands: /profile /grade /subject /stream /location /quiz /ask /readiness /notify /mute /notes /challenge /leaderboard /tips`, menuKeyboard());
 }
 async function sendExamTips(chatId: number) {
   await sendText(chatId, '💡 Exam Tips\n\n1. Gaaffii hunda of eeggannoodhaan dubbisi.\n2. Yeroo qormaataa qoodadhu.\n3. Filannoowwan hunda madaali.\n4. Gaaffilee dogoggorte irra deebi’ii baradhu.\n5. Hirriba gahaa argadhu.');
