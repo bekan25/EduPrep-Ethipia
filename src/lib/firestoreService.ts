@@ -114,7 +114,10 @@ export async function ensureUserProfile(
         user.email?.split('@')[0] ||
         'Student'
       ).slice(0, 120),
-      email: (user.email || '').slice(0, 200),
+      email: (
+        user.email ||
+        (isVerifiedTelegramUser ? `telegram_${telegramId}@telegram.local` : '')
+      ).slice(0, 200),
       role,
       preferredLanguage,
       gradeLevel: 12,
