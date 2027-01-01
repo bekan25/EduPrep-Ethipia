@@ -7,9 +7,9 @@ type Plan = { id: string; name: string; amount: number; durationDays: number };
 type Method = { id: string; name: string; accountName: string; accountNumber: string; instructions: string; enabled: boolean };
 type Settings = { enabled: boolean; currency: string; plans: Plan[]; paymentMethods: Method[] };
 type Payment = {
-  id: string; userId: string; email: string; planName: string; amount: number;
+  id: string; userId: string; email: string; provider?: string; planName: string; amount: number;
   currency: string; methodName: string; transactionId: string; receiptPath: string;
-  status: 'pending' | 'approved' | 'rejected'; reviewNote?: string;
+  status: 'initiating' | 'pending' | 'approved' | 'rejected' | 'initiation_failed'; santimpayStatus?: string; reviewNote?: string;
 };
 
 const EMPTY_SETTINGS: Settings = { enabled: true, currency: 'ETB', plans: [], paymentMethods: [] };
@@ -149,6 +149,16 @@ export function PaymentCenterView({ profile }: { profile: UserProfile }) {
     finally { setBusy(false); }
   };
 
+  const refreshSantimPayStatus = async (payment: Payment) => {
+    setBusy(true); setError(''); setNotice('');
+    try {
+      const result = await api(`/api/payments/santimpay/status/${payment.id}`, { method: 'POST', body: JSON.stringify({}) });
+      setNotice(`SantimPay status: ${result.providerStatus || result.status || 'pending'}`);
+      await load();
+    } catch (e) { setError(e instanceof Error ? e.message : 'Could not refresh payment status.'); }
+    finally { setBusy(false); }
+  };
+
   const openReceipt = async (payment: Payment) => {
     try {
       const result = await api(`/api/payments/admin/submissions/${payment.id}/receipt`);
@@ -242,7 +252,7 @@ export function PaymentCenterView({ profile }: { profile: UserProfile }) {
           )}
           <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
             <h3 className="font-semibold">Your payment history</h3>
-            {payments.length === 0 ? <p className="mt-2 text-sm text-[var(--text-muted)]">No payments submitted yet.</p> : payments.map(p => <div key={p.id} className="mt-3 flex flex-wrap justify-between gap-2 border-t border-[var(--border-subtle)] pt-3 text-sm"><span>{p.planName} · {p.amount} ETB</span><strong className={p.status === 'approved' ? 'text-emerald-600' : p.status === 'rejected' ? 'text-rose-600' : 'text-amber-600'}>{p.status}</strong>{p.reviewNote && <p className="w-full text-xs text-[var(--text-muted)]">{p.reviewNote}</p>}</div>)}
+            {payments.length === 0 ? <p className="mt-2 text-sm text-[var(--text-muted)]">No payments submitted yet.</p> : payments.map(p => <div key={p.id} className="mt-3 flex flex-wrap justify-between gap-2 border-t border-[var(--border-subtle)] pt-3 text-sm"><span>{p.planName} · {p.amount} ETB · {p.provider === 'santimpay' ? 'SantimPay TEST' : p.methodName}</span><strong className={p.status === 'approved' ? 'text-emerald-600' : p.status === 'rejected' ? 'text-rose-600' : 'text-amber-600'}>{p.status === 'pending' && p.santimpayStatus ? p.santimpayStatus : p.status}</strong>{p.provider === 'santimpay' && ['pending','initiating'].includes(p.status) && <button type="button" disabled={busy} onClick={() => void refreshSantimPayStatus(p)} className="text-xs font-semibold text-sky-700 underline disabled:opacity-50">Refresh SantimPay status</button>}{p.reviewNote && <p className="w-full text-xs text-[var(--text-muted)]">{p.reviewNote}</p>}</div>)}
           </div>
         </div>
       )}
