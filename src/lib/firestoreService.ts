@@ -18,7 +18,6 @@ import {
   CURRICULUM_SUBJECT_CATALOG,
   getSubjectsForGradeAndStream,
   SAMPLE_LESSONS,
-  SAMPLE_QUESTIONS,
   SAMPLE_RESOURCES,
 } from '../shared/curriculum.ts';
 import {
@@ -254,11 +253,7 @@ export async function syncLeaderboardEntry(entry: LeaderboardEntry): Promise<voi
 
 export async function seedInitialCurriculum(actorUid: string): Promise<void> {
   try {
-    const [existingQSnap, existingRSnap] = await Promise.all([
-      getDocs(query(collection(db, 'questions'), limit(120))),
-      getDocs(query(collection(db, 'resources'), limit(60))),
-    ]);
-    const existingQIds = new Set(existingQSnap.docs.map((d) => d.id));
+    const existingRSnap = await getDocs(query(collection(db, 'resources'), limit(60)));
     const existingRIds = new Set(existingRSnap.docs.map((d) => d.id));
 
     const batch = writeBatch(db);
@@ -300,38 +295,10 @@ export async function seedInitialCurriculum(actorUid: string): Promise<void> {
     }
     await batch.commit();
 
-    // Only create missing questions/resources so immutable createdAt is never overwritten
-    const missingQuestions = SAMPLE_QUESTIONS.filter((q) => !existingQIds.has(q.id));
+    // Only create missing resources here. Question fixtures remain server-side.
     const missingResources = SAMPLE_RESOURCES.filter((r) => !existingRIds.has(r.id));
-    if (missingQuestions.length > 0 || missingResources.length > 0) {
+    if (missingResources.length > 0) {
       const batch2 = writeBatch(db);
-      for (const q of missingQuestions) {
-        batch2.set(doc(db, 'questions', q.id), {
-          sharedContentId: q.sharedContentId,
-          subjectId: q.subjectId,
-          chapter: q.chapter,
-          topic: q.topic,
-          difficulty: q.difficulty,
-          questionType: q.questionType,
-          promptEn: q.promptEn,
-          promptOm: q.promptOm ?? '',
-          promptAm: q.promptAm ?? '',
-          optionsEn: q.optionsEn ?? [],
-          optionsOm: q.optionsOm ?? [],
-          optionsAm: q.optionsAm ?? [],
-          correctAnswer: q.correctAnswer,
-          explanationEn: q.explanationEn,
-          explanationOm: q.explanationOm ?? '',
-          explanationAm: q.explanationAm ?? '',
-          approvedLanguages: q.approvedLanguages,
-          sourceLabel: q.sourceLabel,
-          verificationStatus: q.verificationStatus,
-          publicationStatus: q.publicationStatus,
-          authorId: actorUid,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      }
       for (const r of missingResources) {
         batch2.set(doc(db, 'resources', r.id), {
           subjectId: r.subjectId,
@@ -358,7 +325,7 @@ export async function seedInitialCurriculum(actorUid: string): Promise<void> {
       'SEED_CURRICULUM',
       'system',
       'initial',
-      `Synced ${CORE_SUBJECTS.length} subjects, ${SAMPLE_LESSONS.length} lessons, ${missingQuestions.length} new questions, and ${missingResources.length} new resources.`,
+      `Synced ${CORE_SUBJECTS.length} subjects, ${SAMPLE_LESSONS.length} lessons, and ${missingResources.length} new resources.`,
     );
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, 'subjects');
@@ -546,15 +513,14 @@ export async function fetchQuestions(isStaff = false): Promise<QuestionItem[]> {
           limit(300),
         );
     const snap = await getDocs(q);
-    if (snap.empty) return SAMPLE_QUESTIONS;
+    if (snap.empty) return [];
     const dbItems = snap.docs.map((d) => ({
       id: d.id,
       ...(d.data() as Omit<QuestionItem, 'id'>),
     }));
-    const ids = new Set(dbItems.map((i) => i.id));
-    return [...dbItems, ...SAMPLE_QUESTIONS.filter((s) => !ids.has(s.id))];
+    return dbItems;
   } catch {
-    return SAMPLE_QUESTIONS;
+    return [];
   }
 }
 

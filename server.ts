@@ -15,7 +15,7 @@ import {
   persistExamSession,
   type ServerExamSession,
 } from './server/examStore.ts';
-import { loadPublishedExamQuestions } from './server/questionRepository.ts';
+import { loadPublishedExamQuestions, loadPublishedQuestionBank, loadPublishedQuestionById } from './server/questionRepository.ts';
 import { loadUserTopicEvidence } from './server/adaptiveRepository.ts';
 import { buildAdaptiveStudyPlan, calculateTopicMastery, estimateReadiness } from './src/shared/adaptiveLearning.ts';
 import { EXAM_CATALOG, SAMPLE_QUESTIONS } from './src/shared/curriculum.ts';
@@ -201,6 +201,71 @@ app.get('/api/health', (_req: Request, res: Response) => {
 
 app.get('/api/exams/catalog', (_req: Request, res: Response) => {
   res.json({ exams: EXAM_CATALOG });
+});
+
+const questionBankGradeSchema = z.object({
+  grade: z.coerce.number().int().refine((value) => [9, 10, 11, 12].includes(value)),
+  subjectId: z.string().max(80).optional(),
+});
+
+/** Student question list: never serialize answer or explanation fields. */
+app.get('/api/questions', verifyFirebaseToken, async (req: AuthenticatedRequest, res: Response) => {
+  const parsed = questionBankGradeSchema.safeParse(req.query);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'A valid grade (9-12) is required.' });
+    return;
+  }
+  try {
+    const questions = await loadPublishedQuestionBank(parsed.data.grade as 9 | 10 | 11 | 12);
+    const filtered = parsed.data.subjectId
+      ? questions.filter((question) => question.subjectId === parsed.data.subjectId)
+      : questions;
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json({ questions: filtered.map(toPublicQuestion) });
+  } catch (error) {
+    console.error('Question bank load failed:', error);
+    res.status(503).json({ error: 'The question bank is temporarily unavailable.' });
+  }
+});
+
+/** Practice-only reveal endpoint; active exam questions remain protected by exam session APIs. */
+app.get('/api/questions/:questionId/answer', verifyFirebaseToken, async (req: AuthenticatedRequest, res: Response) => {
+  const questionId = String(req.params.questionId || '');
+  if (!/^[a-zA-Z0-9_-]{1,128}$/.test(questionId)) {
+    res.status(400).json({ error: 'Invalid question ID.' });
+    return;
+  }
+  const uid = req.auth!.uid;
+  if (!checkRateLimit(`question-answer:${uid}`, 60, 60_000)) {
+    res.status(429).json({ error: 'Too many answer requests. Please wait.' });
+    return;
+  }
+  try {
+    const activeSession = await getActiveExamSessionForUser(uid);
+    if (activeSession?.questions.some((item) => item.id === questionId)) {
+      res.status(409).json({ error: 'Answers are unavailable while this question belongs to an active examination.' });
+      return;
+    }
+    const question = await loadPublishedQuestionById(questionId);
+    if (!question) {
+      res.status(404).json({ error: 'Published question not found.' });
+      return;
+    }
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json({
+      id: question.id,
+      correctAnswer: question.correctAnswer,
+      explanationEn: question.explanationEn,
+      explanationOm: question.explanationOm,
+      explanationAm: question.explanationAm,
+      whyWrongEn: question.whyWrongEn,
+      whyWrongOm: question.whyWrongOm,
+      whyWrongAm: question.whyWrongAm,
+    });
+  } catch (error) {
+    console.error('Question answer reveal failed:', error);
+    res.status(503).json({ error: 'The answer is temporarily unavailable.' });
+  }
 });
 
 function serializePublicSession(session: ServerExamSession) {

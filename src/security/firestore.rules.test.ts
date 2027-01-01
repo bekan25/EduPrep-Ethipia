@@ -32,6 +32,7 @@ async function seed() {
     await setDoc(doc(db, 'users/student-1'), { role: 'student' });
     await setDoc(doc(db, 'users/student-2'), { role: 'student' });
     await setDoc(doc(db, 'users/student-3'), { role: 'student' });
+    await setDoc(doc(db, 'questions/question-1'), { publicationStatus: 'published', verificationStatus: 'verified' });
     await setDoc(doc(db, 'classes/class-1'), {
       id: 'class-1', teacherId: 'teacher-1', title: 'Grade 12 Biology',
       gradeLevel: 12, stream: 'natural', subjectId: 'biology',
@@ -160,4 +161,14 @@ test('only the owning teacher can grade, and a graded submission is locked', asy
   await assertFails(updateDoc(doc(studentDb, 'assignmentSubmissions/assignment-1_student-1'), {
     responseText: 'Changed after grading.', submittedAtMs: 400,
   }));
+});
+
+
+test('students cannot read answer-bearing question documents directly; staff can', async () => {
+  const studentDb = authenticatedDb(student);
+  const teacherDb = authenticatedDb(teacher);
+  const adminDb = authenticatedDb(admin);
+  await assertFails(getDoc(doc(studentDb, 'questions/question-1')));
+  await assertSucceeds(getDoc(doc(teacherDb, 'questions/question-1')));
+  await assertSucceeds(getDoc(doc(adminDb, 'questions/question-1')));
 });
