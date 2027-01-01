@@ -4,6 +4,7 @@ import { Router, type Request, type Response } from 'express';
 import { cert, getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { projectId as clientFirebaseProjectId } from './authMiddleware.ts';
+import { handleTelegramUpdate, publishDailyTelegramQuiz } from './telegramCommunity.ts';
 
 type Button = { text: string; url: string } | { text: string; web_app: { url: string } };
 type Update = { message?: { text?: string; chat: { id: number }; from?: { first_name?: string } } };
@@ -139,35 +140,28 @@ router.post('/webhook', async (req: Request, res: Response) => {
   const expected = process.env.TELEGRAM_WEBHOOK_SECRET || '';
   const supplied = req.header('x-telegram-bot-api-secret-token') || '';
   if (!equalSecret(expected, supplied)) { res.status(401).json({ error: 'Unauthorized webhook request.' }); return; }
-  const update = req.body as Update;
-  const message = update.message;
-  const text = message?.text?.trim() || '';
-  const chatId = message?.chat?.id;
-  if (!chatId || !text.startsWith('/')) { res.sendStatus(200); return; }
+  try {
+    await handleTelegramUpdate(req.body as Parameters<typeof handleTelegramUpdate>[0]);
+    res.sendStatus(200);
+  } catch (error) {
+    console.error('Telegram community update failed:', error);
+    res.sendStatus(500);
+  }
+});
 
-  const cmd = text.split(/\s+/, 1)[0].split('@')[0].toLowerCase();
-  const firstName = (message?.from?.first_name || 'student').slice(0, 60);
-  const username = (process.env.TELEGRAM_BOT_USERNAME || '').replace(/^@/, '');
-  const botUrl = username ? `https://t.me/${username}` : null;
-  const channel = httpsUrl(process.env.TELEGRAM_CHANNEL_URL);
-  const group = httpsUrl(process.env.TELEGRAM_GROUP_URL);
-  const miniApp = httpsUrl(process.env.TELEGRAM_MINI_APP_URL);
-  const buttons: Button[][] = [];
-  if (miniApp) buttons.push([{ text: '📚 Open EthioEduPrep', web_app: { url: miniApp } }]);
-  else if (botUrl) buttons.push([{ text: 'Open EthioEduPrep bot', url: botUrl }]);
-  if (channel) buttons.push([{ text: '📢 Official Channel', url: channel }]);
-  if (group) buttons.push([{ text: '👥 Student Group', url: group }]);
-
-  const replies: Record<string, string> = {
-    '/start': `Akkam ${firstName}! Welcome to EthioEduPrep.\n\nUse the buttons below to open the learning platform, join official announcements, or meet other students.\n\nCommands: /app /channel /group /help`,
-    '/help': 'Welcome to EthioEduPrep. Try /app, /channel, or /group.',
-    '/app': miniApp ? 'Open the learning platform using the Mini App button below.' : 'The Mini App URL is not configured yet.',
-    '/channel': channel ? 'Join the official announcement channel using the button below.' : 'The official channel link is not configured yet.',
-    '/group': group ? 'Join the student community using the button below.' : 'The student group link is not configured yet.',
-  };
-  try { await api('sendMessage', { chat_id: chatId, text: replies[cmd] || 'Try /app, /channel, /group, or /help.', reply_markup: { inline_keyboard: buttons }, disable_web_page_preview: true }); }
-  catch (error) { console.error('Telegram bot reply failed:', error); }
-  res.sendStatus(200);
+router.post('/jobs/daily-quiz', async (req: Request, res: Response) => {
+  const expected = process.env.TELEGRAM_JOB_SECRET || '';
+  if (!equalSecret(expected, req.header('x-telegram-job-secret') || '')) {
+    res.status(401).json({ error: 'Unauthorized scheduled job.' });
+    return;
+  }
+  try {
+    const published = await publishDailyTelegramQuiz();
+    res.json({ published });
+  } catch (error) {
+    console.error('Telegram daily quiz job failed:', error);
+    res.status(503).json({ error: 'Daily quiz could not be published.' });
+  }
 });
 
 router.post('/webhook/register', async (req: Request, res: Response) => {
@@ -178,7 +172,7 @@ router.post('/webhook/register', async (req: Request, res: Response) => {
   if (!appUrl || !secret || !process.env.TELEGRAM_BOT_TOKEN) { res.status(503).json({ error: 'Set APP_URL, TELEGRAM_BOT_TOKEN, and TELEGRAM_WEBHOOK_SECRET first.' }); return; }
   try {
     const webhookUrl = new URL('/api/telegram/webhook', appUrl).toString();
-    await api<boolean>('setWebhook', { url: webhookUrl, secret_token: secret, allowed_updates: ['message'], drop_pending_updates: false });
+    await api<boolean>('setWebhook', { url: webhookUrl, secret_token: secret, allowed_updates: ['message', 'poll_answer'], drop_pending_updates: false });
     res.json({ registered: true, webhookUrl });
   } catch (error) { res.status(502).json({ error: error instanceof Error ? error.message : 'Webhook registration failed.' }); }
 });
