@@ -25,7 +25,14 @@ service cloud.firestore {
     }
 
     function isVerified() {
-      return isSignedIn() && request.auth.token.email_verified == true;
+      return isSignedIn() && (
+        request.auth.token.email_verified == true ||
+        (
+          request.auth.token.telegram == true &&
+          request.auth.token.telegramId is string &&
+          request.auth.uid == 'tg_' + request.auth.token.telegramId
+        )
+      );
     }
 
     function isAdmin() {
@@ -355,7 +362,11 @@ service cloud.firestore {
       allow create: if isValidId(userId) && isVerified() && isOwner(userId)
         && isValidUserProfile(incoming())
         && incoming().uid == request.auth.uid
-        && incoming().email == request.auth.token.email
+        && incoming().email == (
+          request.auth.token.telegram == true
+            ? 'telegram_' + request.auth.token.telegramId + '@telegram.local'
+            : request.auth.token.email
+        )
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && incoming().keys().hasAll(['uid', 'displayName', 'email', 'role', 'preferredLanguage', 'stream', 'points', 'streak', 'examsCompleted', 'notificationsEnabled', 'createdAt', 'updatedAt'])
