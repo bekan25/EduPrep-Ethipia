@@ -12,7 +12,11 @@ type Payment = {
   status: 'pending' | 'approved' | 'rejected'; reviewNote?: string;
 };
 
-const EMPTY_SETTINGS: Settings = { enabled: true, currency: 'ETB', plans: [], paymentMethods: [] };
+const EMPTY_SETTINGS: Settings = { enabled: true, currency: 'ETB', plans: [
+  { id: 'monthly', name: 'Monthly Premium', amount: 100, durationDays: 30 },
+  { id: 'quarterly', name: '3 Months Premium', amount: 250, durationDays: 90 },
+  { id: 'yearly', name: 'Yearly Premium', amount: 800, durationDays: 365 },
+], paymentMethods: [] };
 
 async function api(path: string, init: RequestInit = {}) {
   const user = auth.currentUser;
@@ -53,13 +57,13 @@ export function PaymentCenterView({ profile }: { profile: UserProfile }) {
     const next = (config.settings || EMPTY_SETTINGS) as Settings;
     setSettings(next);
     setEnabled(next.enabled !== false);
-    setMonthly(String(next.plans.find(p => p.id === 'monthly')?.amount ?? ''));
-    setQuarterly(String(next.plans.find(p => p.id === 'quarterly')?.amount ?? ''));
-    setYearly(String(next.plans.find(p => p.id === 'yearly')?.amount ?? ''));
+    setMonthly(String(next.plans.find(p => p.id === 'monthly')?.amount ?? 100));
+    setQuarterly(String(next.plans.find(p => p.id === 'quarterly')?.amount ?? 250));
+    setYearly(String(next.plans.find(p => p.id === 'yearly')?.amount ?? 800));
     const telebirr = next.paymentMethods.find(method => method.id === 'telebirr');
     const cbe = next.paymentMethods.find(method => method.id === 'cbe');
     const firstMethod = next.paymentMethods[0];
-    setAccountName(telebirr?.accountName ?? cbe?.accountName ?? firstMethod?.accountName ?? '');
+    setAccountName(telebirr?.accountName ?? cbe?.accountName ?? firstMethod?.accountName ?? 'Dereje Solomon');
     setTelebirrNumber(telebirr?.accountNumber ?? '');
     setCbeNumber(cbe?.accountNumber ?? '');
     setInstructions(firstMethod?.instructions ?? '');
@@ -106,8 +110,10 @@ export function PaymentCenterView({ profile }: { profile: UserProfile }) {
         { id: 'monthly', name: 'Monthly Premium', amount: Number(monthly), durationDays: 30 },
         { id: 'quarterly', name: '3 Months Premium', amount: Number(quarterly), durationDays: 90 },
         { id: 'yearly', name: 'Yearly Premium', amount: Number(yearly), durationDays: 365 },
-      ].filter(p => Number.isFinite(p.amount) && p.amount > 0);
-      if (!plans.length) throw new Error('Enter at least one valid plan price.');
+      ];
+      if (plans.some(p => !Number.isFinite(p.amount) || p.amount <= 0 || p.amount > 100000)) {
+        throw new Error('Enter a valid positive price for all three Premium plans.');
+      }
       const paymentMethods: Method[] = [
         ...(telebirrNumber.trim() ? [{ id: 'telebirr', name: 'Telebirr', accountName: accountName.trim(), accountNumber: telebirrNumber.trim(), instructions: instructions.trim(), enabled: true }] : []),
         ...(cbeNumber.trim() ? [{ id: 'cbe', name: 'CBE', accountName: accountName.trim(), accountNumber: cbeNumber.trim(), instructions: instructions.trim(), enabled: true }] : []),
@@ -169,6 +175,7 @@ export function PaymentCenterView({ profile }: { profile: UserProfile }) {
             <input type="checkbox" checked={enabled} onChange={e => setEnabled(e.target.checked)} />
             Accept new payment submissions
           </label>
+          <p className="text-xs text-[var(--text-muted)]">Default plan prices: 100 ETB / 250 ETB / 800 ETB. Save settings to publish them to students.</p>
           <div className="grid gap-3 sm:grid-cols-3">
             <label className="text-sm">Monthly price (ETB)<input type="number" min="1" value={monthly} onChange={e => setMonthly(e.target.value)} className="neu-input mt-1 w-full rounded-lg p-2" /></label>
             <label className="text-sm">3-month price (ETB)<input type="number" min="1" value={quarterly} onChange={e => setQuarterly(e.target.value)} className="neu-input mt-1 w-full rounded-lg p-2" /></label>
