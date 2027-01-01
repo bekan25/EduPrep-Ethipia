@@ -10,6 +10,7 @@ import {
   type AuthenticatedRequest,
 } from './server/authMiddleware.ts';
 import {
+  createExamSessionIfNoActiveSession,
   getActiveExamSessionForUser,
   getExamSession,
   persistExamSession,
@@ -406,7 +407,14 @@ app.post('/api/exams/start', verifyFirebaseToken, async (req: AuthenticatedReque
     submitted: false,
   };
 
-  await persistExamSession(session);
+  const created = await createExamSessionIfNoActiveSession(session);
+  if (!created) {
+    res.status(409).json({
+      error: 'You already have an active examination. Resume or submit it before starting another.',
+      code: 'ACTIVE_EXAM_EXISTS',
+    });
+    return;
+  }
   res.json(serializePublicSession(session));
 });
 
@@ -541,7 +549,14 @@ app.post('/api/exams/micro-quiz', verifyFirebaseToken, async (req: Authenticated
     submitted: false,
   };
 
-  await persistExamSession(session);
+  const created = await createExamSessionIfNoActiveSession(session);
+  if (!created) {
+    res.status(409).json({
+      error: 'You already have an active examination. Resume or submit it before starting another.',
+      code: 'ACTIVE_EXAM_EXISTS',
+    });
+    return;
+  }
   res.json(serializePublicSession(session));
 });
 
