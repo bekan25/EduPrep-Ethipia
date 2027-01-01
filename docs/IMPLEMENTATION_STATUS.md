@@ -38,7 +38,7 @@ The Telegram webhook route is `POST /api/telegram`. Configure these server-side 
 - `TELEGRAM_ADMIN_IDS`: comma-separated numeric Telegram user IDs permitted to run `/dailyquiz`.
 - `TELEGRAM_AUTO_DELETE_SPAM`: keep `false` initially. Set `true` only after the bot is a group admin with Delete Messages permission.
 
-After the preview service has these secrets, register/verify the webhook with Telegram's `setWebhook` API using the preview URL `https://eduprep-ethipia-preview.onrender.com/api/telegram` and the same `secret_token`. Do not paste the bot token into chat, source control, issue comments, or screenshots.
+After the preview service has these secrets, register/verify the webhook with Telegram's `setWebhook` API using the preview URL `https://eduprep-ethipia-preview.onrender.com/api/telegram`, the same `secret_token`, and `allowed_updates=[\"message\",\"poll_answer\"]` so quiz answers reach the backend. Do not paste the bot token into chat, source control, issue comments, or screenshots.
 
 A Render Cron Job can POST to `/api/telegram/jobs/daily-quiz` once per day with header `x-telegram-job-secret`. The weekly leaderboard is calculated from Telegram quiz poll answers and can be viewed with `/leaderboard` or `/weekly`. The group ID, bot permissions, webhook delivery, Firestore service-account access, and actual poll/leaderboard behavior must be verified in preview before this is called live.
 
