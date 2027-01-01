@@ -1,0 +1,55 @@
+name: Free Telegram scheduler (Preview only)
+
+on:
+  schedule:
+    - cron: "0 3,14,15 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: telegram-preview-scheduler
+  cancel-in-progress: false
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Dispatch the appropriate Addis Ababa job
+        env:
+          APP_URL: https://eduprep-ethipia-preview.onrender.com
+          TELEGRAM_JOB_SECRET: ${{ secrets.TELEGRAM_JOB_SECRET }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${TELEGRAM_JOB_SECRET:-}" ]; then
+            echo "Missing TELEGRAM_JOB_SECRET repository Actions secret."
+            exit 1
+          fi
+
+          hour="$(TZ=Africa/Addis_Ababa date +%H)"
+          weekday="$(TZ=Africa/Addis_Ababa date +%u)"
+          case "$hour" in
+            06) job="daily-quiz" ;;
+            17) job="daily-reminder" ;;
+            18)
+              if [ "$weekday" = "7" ]; then
+                job="weekly-leaderboard"
+              else
+                echo "No weekly leaderboard today."
+                exit 0
+              fi
+              ;;
+            *)
+              echo "No Telegram job scheduled at this time."
+              exit 0
+              ;;
+          esac
+
+          echo "Dispatching $job to Preview."
+          curl --fail --silent --show-error --max-time 40 \
+            --request POST \
+            --header "x-telegram-job-secret: $TELEGRAM_JOB_SECRET" \
+            "$APP_URL/api/telegram/jobs/$job"
