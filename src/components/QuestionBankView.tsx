@@ -13,6 +13,7 @@ import {
 import type { TranslationStrings } from '../i18n/translations.ts';
 import { getLocalizedField, getSubjectTitle } from '../shared/curriculum.ts';
 import type { BookmarkItem, Difficulty, Language, QuestionItem, Subject } from '../shared/types.ts';
+import type { QuestionAnswer } from '../lib/questionBankApi.ts';
 import { AITutorDrawer, type TutorDrawerQuestion } from './AITutorDrawer.tsx';
 import { LanguageSelector } from './LanguageSelector.tsx';
 import {
@@ -29,6 +30,7 @@ interface QuestionBankViewProps {
   t: TranslationStrings;
   subjects: Subject[];
   questions: QuestionItem[];
+  onRevealAnswer: (questionId: string) => Promise<QuestionAnswer>;
   bookmarks: BookmarkItem[];
   onToggleBookmark: (q: QuestionItem) => Promise<void>;
   onAskTutor: (prompt: string, context: string, subject: string) => void;
@@ -39,6 +41,7 @@ export function QuestionBankView({
   t,
   subjects,
   questions,
+  onRevealAnswer,
   bookmarks,
   onToggleBookmark,
   onAskTutor,
@@ -48,6 +51,7 @@ export function QuestionBankView({
   const [difficultyFilter, setDifficultyFilter] = useState<'all' | Difficulty>('all');
   const [savedOnly, setSavedOnly] = useState(false);
   const [revealedIds, setRevealedIds] = useState<Set<string>>(new Set());
+  const [revealedAnswers, setRevealedAnswers] = useState<Record<string, QuestionAnswer>>({});
   const [selectedAnswers, setSelectedAnswers] = useState<Record<string, string>>({});
   const [perItemLang, setPerItemLang] = useState<Record<string, Language>>({});
   const [drawerQuestion, setDrawerQuestion] = useState<TutorDrawerQuestion | null>(null);
@@ -76,22 +80,33 @@ export function QuestionBankView({
     });
   }, [questions, search, subjectFilter, difficultyFilter, savedOnly, bookmarkedIds]);
 
-  const toggleReveal = (id: string) => {
-    setRevealedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+  const toggleReveal = async (id: string) => {
+    if (revealedIds.has(id)) {
+      setRevealedIds((prev) => { const next = new Set(prev); next.delete(id); return next; });
+      return;
+    }
+    try {
+      const answer = await onRevealAnswer(id);
+      setRevealedAnswers((prev) => ({ ...prev, [id]: answer }));
+      setRevealedIds((prev) => new Set(prev).add(id));
+    } catch (error) {
+      console.error('Could not reveal question answer:', error);
+    }
   };
 
-  const handleSelectOption = (q: QuestionItem, opt: string) => {
+  const handleSelectOption = async (q: QuestionItem, opt: string) => {
     setSelectedAnswers((prev) => ({ ...prev, [q.id]: opt }));
-    setRevealedIds((prev) => {
-      const next = new Set(prev);
-      next.add(q.id);
-      return next;
-    });
+    if (!revealedAnswers[q.id]) {
+      try {
+        const answer = await onRevealAnswer(q.id);
+        setRevealedAnswers((prev) => ({ ...prev, [q.id]: answer }));
+        setRevealedIds((prev) => new Set(prev).add(q.id));
+      } catch (error) {
+        console.error('Could not check selected answer:', error);
+      }
+    } else {
+      setRevealedIds((prev) => new Set(prev).add(q.id));
+    }
   };
 
   const resetQuestion = (id: string) => {
@@ -105,6 +120,7 @@ export function QuestionBankView({
       next.delete(id);
       return next;
     });
+    setRevealedAnswers((prev) => { const next = { ...prev }; delete next[id]; return next; });
   };
 
   const clearFilters = () => {
@@ -218,9 +234,9 @@ export function QuestionBankView({
             );
             const expLoc = getLocalizedField(
               activeLang,
-              q.explanationEn,
-              q.explanationOm,
-              q.explanationAm,
+              revealedAnswers[q.id]?.explanationEn || '',
+              revealedAnswers[q.id]?.explanationOm,
+              revealedAnswers[q.id]?.explanationAm,
               q.approvedLanguages,
             );
             const options =
@@ -239,7 +255,7 @@ export function QuestionBankView({
               pickedIndex >= 0 && enOptions[pickedIndex] ? enOptions[pickedIndex] : picked;
             const isPickedCorrect =
               Boolean(canonicalPicked) &&
-              (canonicalPicked === q.correctAnswer || picked === q.correctAnswer);
+              (canonicalPicked === revealedAnswers[q.id]?.correctAnswer || picked === revealedAnswers[q.id]?.correctAnswer);
 
             return (
               <Card key={q.id} padding="lg">
@@ -257,8 +273,8 @@ export function QuestionBankView({
                     <span aria-hidden="true">·</span>
                     <span className="capitalize">{q.difficulty}</span>
                     <span aria-hidden="true">·</span>
-                    <span className={q.verificationStatus === 'verified' ? 'text-[var(--text-accent)] font-medium' : ''}>
-                      {q.verificationStatus === 'verified' ? t.common.verified : t.common.pending}
+                    <span className={true ? 'text-[var(--text-accent)] font-medium' : ''}>
+                      {t.common.verified}
                     </span>
                   </div>
 
@@ -281,7 +297,7 @@ export function QuestionBankView({
                     {options.map((opt, idx) => {
                       const letter = String.fromCharCode(65 + idx);
                       const canonicalOpt = enOptions[idx] ?? opt;
-                      const isCorrectOpt = canonicalOpt === q.correctAnswer || opt === q.correctAnswer;
+                      const isCorrectOpt = canonicalOpt === revealedAnswers[q.id]?.correctAnswer || opt === revealedAnswers[q.id]?.correctAnswer;
                       const isSelectedOpt = picked === opt;
 
                       let stateClasses =
@@ -351,7 +367,7 @@ export function QuestionBankView({
                           isPickedCorrect ? (
                             <>
                               <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                              <span>Correct! Answer: {q.correctAnswer}</span>
+                              <span>Correct! Answer: {revealedAnswers[q.id]?.correctAnswer}</span>
                             </>
                           ) : (
                             <>
@@ -416,14 +432,14 @@ export function QuestionBankView({
                         optionsEn: q.optionsEn,
                         optionsOm: q.optionsOm,
                         optionsAm: q.optionsAm,
-                        correctAnswer: q.correctAnswer,
+                        correctAnswer: revealedAnswers[q.id]?.correctAnswer || '',
                         selectedAnswer: canonicalPicked,
-                        explanationEn: q.explanationEn,
-                        explanationOm: q.explanationOm,
-                        explanationAm: q.explanationAm,
-                        whyWrongEn: q.whyWrongEn,
-                        whyWrongOm: q.whyWrongOm,
-                        whyWrongAm: q.whyWrongAm,
+                        explanationEn: revealedAnswers[q.id]?.explanationEn || '',
+                        explanationOm: revealedAnswers[q.id]?.explanationOm,
+                        explanationAm: revealedAnswers[q.id]?.explanationAm,
+                        whyWrongEn: revealedAnswers[q.id]?.whyWrongEn,
+                        whyWrongOm: revealedAnswers[q.id]?.whyWrongOm,
+                        whyWrongAm: revealedAnswers[q.id]?.whyWrongAm,
                         subjectId: q.subjectId,
                         topic: q.topic,
                         approvedLanguages: q.approvedLanguages,
