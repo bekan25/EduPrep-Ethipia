@@ -36,3 +36,27 @@ export async function loadPublishedExamQuestions(selection: ExamQuestionSelectio
     });
   return questions.slice(0, Math.max(1, Math.min(selection.questionCount, questions.length)));
 }
+
+
+/** Load approved questions for the student practice bank. Answer fields stay server-side. */
+export async function loadPublishedQuestionBank(gradeLevel: GradeLevel): Promise<QuestionItem[]> {
+  const db = getFirestore(adminApp);
+  const snapshot = await db.collection('questions')
+    .where('publicationStatus', '==', 'published')
+    .where('verificationStatus', '==', 'verified')
+    .limit(500)
+    .get();
+  return snapshot.docs
+    .map((item) => ({ id: item.id, ...item.data() }) as QuestionItem)
+    .filter((question) => (question.gradeLevel ?? 12) === gradeLevel);
+}
+
+/** Fetch one approved question only when a student explicitly requests its answer. */
+export async function loadPublishedQuestionById(questionId: string): Promise<QuestionItem | null> {
+  const db = getFirestore(adminApp);
+  const snapshot = await db.collection('questions').doc(questionId).get();
+  if (!snapshot.exists) return null;
+  const question = { id: snapshot.id, ...snapshot.data() } as QuestionItem;
+  if (question.publicationStatus !== 'published' || question.verificationStatus !== 'verified') return null;
+  return question;
+}
