@@ -99,24 +99,56 @@ function menuKeyboard() {
 }
 async function showProfileMenu(chatId: number, id: number, section: string) {
   const p = await getStudentProfile(id);
+  const back = [{ text: '⬅️ Back to Student Hub', callback_data: 'menu:home' }];
   if (section === 'grade') {
-    await sendText(chatId, '🎓 Grade kee filadhu:', { inline_keyboard: [[9, 10, 11, 12].map((g) => ({ text: p.grade === g ? `✅ Grade ${g}` : `Grade ${g}`, callback_data: `set:grade:${g}` }))] });
+    const rows = [
+      [9, 10].map((g) => ({ text: p.grade === g ? `✅ Grade ${g}` : `Grade ${g}`, callback_data: `set:grade:${g}` })),
+      [11, 12].map((g) => ({ text: p.grade === g ? `✅ Grade ${g}` : `Grade ${g}`, callback_data: `set:grade:${g}` })),
+      back,
+    ];
+    await sendText(chatId, [
+      '🎓  YOUR GRADE',
+      '━━━━━━━━━━━━━━━━',
+      'Sadarkaa barnootaa kee filadhu.',
+      'Grade 9 hanga Grade 12 keessaa tokko filadhu.',
+      '',
+      `Current selection: ${p.grade ? `Grade ${p.grade}` : 'Not selected'}`,
+      '',
+      'Filannoo kee tuqi 👇',
+    ].join('\\n'), { inline_keyboard: rows });
   } else if (section === 'stream') {
-    await sendText(chatId, '🧪 Stream kee filadhu:', { inline_keyboard: [
-      [{ text: p.stream === 'natural' ? '✅ Natural Science' : 'Natural Science', callback_data: 'set:stream:natural' }],
-      [{ text: p.stream === 'social' ? '✅ Social Science' : 'Social Science', callback_data: 'set:stream:social' }],
-      [{ text: p.stream === 'both' ? '✅ Both' : 'Both', callback_data: 'set:stream:both' }],
+    await sendText(chatId, [
+      '🧪  CHOOSE YOUR STREAM',
+      '━━━━━━━━━━━━━━━━',
+      'Kutaa barnootaa kee filadhu.',
+      '',
+      `Current selection: ${p.stream === 'natural' ? 'Natural Science' : p.stream === 'social' ? 'Social Science' : p.stream === 'both' ? 'Both streams' : 'Not selected'}`,
+      '',
+      '🌿 Natural Science',
+      'Biology • Chemistry • Physics',
+      '',
+      '🌍 Social Science',
+      'History • Geography • Economics',
+      '',
+      'Yoo lamaan shaakaluu barbaadde Both filadhu.',
+    ].join('\\n'), { inline_keyboard: [
+      [{ text: p.stream === 'natural' ? '✅ 🌿 Natural Science' : '🌿 Natural Science', callback_data: 'set:stream:natural' }],
+      [{ text: p.stream === 'social' ? '✅ 🌍 Social Science' : '🌍 Social Science', callback_data: 'set:stream:social' }],
+      [{ text: p.stream === 'both' ? '✅ 📚 Both Streams' : '📚 Both Streams', callback_data: 'set:stream:both' }],
+      back,
     ] });
   } else if (section === 'location') {
-    await sendText(chatId, '🌍 Eessa jiraatta?', { inline_keyboard: [
-      [{ text: p.location === 'ethiopia' ? '✅ Ethiopia 🇪🇹' : 'Ethiopia 🇪🇹', callback_data: 'set:location:ethiopia' }],
-      [{ text: p.location === 'abroad' ? '✅ Abroad 🌍' : 'Abroad 🌍', callback_data: 'set:location:abroad' }],
+    await sendText(chatId, '🌍 Eessa jiraatta?\\n\\nFilannoo kee filadhu:', { inline_keyboard: [
+      [{ text: p.location === 'ethiopia' ? '✅ 🇪🇹 Ethiopia' : '🇪🇹 Ethiopia', callback_data: 'set:location:ethiopia' }],
+      [{ text: p.location === 'abroad' ? '✅ 🌍 Abroad' : '🌍 Abroad', callback_data: 'set:location:abroad' }],
+      back,
     ] });
   } else {
     const subjects = SUBJECTS.filter((s) => !p.stream || p.stream === 'both' || s.stream === 'both' || s.stream === p.stream);
     const rows: Array<Array<{ text: string; callback_data: string }>> = [];
     for (let i = 0; i < subjects.length; i += 2) rows.push(subjects.slice(i, i + 2).map((s) => ({ text: p.subject === s.id ? `✅ ${s.label}` : s.label, callback_data: `set:subject:${s.id}` })));
-    await sendText(chatId, '📚 Subject kee filadhu:', { inline_keyboard: rows });
+    rows.push(back);
+    await sendText(chatId, '📚  CHOOSE YOUR SUBJECT\\n━━━━━━━━━━━━━━━━\\nSubject kee filadhu:', { inline_keyboard: rows });
   }
 }
 async function showMainMenu(chatId: number, id: number, name: string) {
@@ -168,7 +200,7 @@ async function handleCallback(q: NonNullable<Update['callback_query']>) {
   if (!chatId) { await api('answerCallbackQuery', { callback_query_id: q.id }); return; }
   const id = q.from.id; const data = q.data || '';
   await api('answerCallbackQuery', { callback_query_id: q.id });
-  if (data.startsWith('menu:')) { await showProfileMenu(chatId, id, data.slice(5)); return; }
+  if (data === 'menu:home') { await showMainMenu(chatId, id, q.from.first_name || 'Student'); return; }\n  if (data.startsWith('menu:')) { await showProfileMenu(chatId, id, data.slice(5)); return; }
   if (data.startsWith('set:')) {
     const [, field, value] = data.split(':');
     if (field === 'grade' && ['9','10','11','12'].includes(value)) await saveStudentProfile(id, { grade: Number(value) }, q.from.first_name);
