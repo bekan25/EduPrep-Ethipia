@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getDownloadURL, getStorage, ref, uploadBytes } from 'firebase/storage';
+import { getStorage, ref, uploadBytes } from 'firebase/storage';
 import { auth } from '../lib/firebase.ts';
 import type { UserProfile } from '../shared/types.ts';
 
