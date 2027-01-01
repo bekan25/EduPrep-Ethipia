@@ -69,6 +69,7 @@ import {
   updateUserProfileAndLeaderboard,
 } from './lib/firestoreService.ts';
 import { getEffectiveGrade, isGradeWithStreams } from './shared/curriculum.ts';
+import { fetchStudentQuestionBank, revealStudentQuestionAnswer } from './lib/questionBankApi.ts';
 import type {
   AppRoute,
   BookmarkItem,
@@ -296,7 +297,7 @@ export default function App() {
     const [subj, les, qs, res, att, pl, bm, lp, nt, lb] = await Promise.all([
       fetchSubjectsForGrade(activeGrade, userProfile.stream),
       fetchLessonsByGrade(activeGrade, isStaff),
-      fetchQuestionsByGrade(activeGrade, isStaff),
+      isStaff ? fetchQuestionsByGrade(activeGrade, true) : fetchStudentQuestionBank(activeGrade),
       fetchResources(),
       fetchExamAttemptsByGrade(userProfile.uid, activeGrade),
       fetchStudyPlans(userProfile.uid),
@@ -938,6 +939,7 @@ export default function App() {
                     t={t}
                     subjects={subjects}
                     questions={questions}
+                    onRevealAnswer={revealStudentQuestionAnswer}
                     bookmarks={bookmarks}
                     onToggleBookmark={async (q) => {
                       const existing = bookmarks.find(
