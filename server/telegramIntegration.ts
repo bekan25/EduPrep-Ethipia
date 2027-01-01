@@ -206,7 +206,8 @@ async function handleCallback(q: NonNullable<Update['callback_query']>) {
   if (!chatId) { await api('answerCallbackQuery', { callback_query_id: q.id }); return; }
   const id = q.from.id; const data = q.data || '';
   await api('answerCallbackQuery', { callback_query_id: q.id });
-  if (data === 'menu:home') { await showMainMenu(chatId, id, q.from.first_name || 'Student'); return; }\n  if (data.startsWith('menu:')) { await showProfileMenu(chatId, id, data.slice(5)); return; }
+  if (data === 'menu:home') { await showMainMenu(chatId, id, q.from.first_name || 'Student'); return; }
+  if (data.startsWith('menu:')) { await showProfileMenu(chatId, id, data.slice(5)); return; }
   if (data.startsWith('set:')) {
     const [, field, value] = data.split(':');
     if (field === 'grade' && ['9','10','11','12'].includes(value)) await saveStudentProfile(id, { grade: Number(value) }, q.from.first_name);
@@ -230,7 +231,8 @@ async function handleCallback(q: NonNullable<Update['callback_query']>) {
   else if (data === 'action:leaderboard') await sendLeaderboard(chatId);
   else if (data === 'action:tips') await sendExamTips(chatId);
   else if (data === 'action:readiness') await sendReadiness(chatId, id);
-  else if (data === 'action:plan') await sendDailyStudyPlan(chatId, id);\n  else if (data === 'action:dashboard') await sendStudentDashboard(chatId, id);
+  else if (data === 'action:plan') await sendDailyStudyPlan(chatId, id);
+  else if (data === 'action:dashboard') await sendStudentDashboard(chatId, id);
   else if (data === 'action:tutor') await sendText(chatId, '🤖 AI Tutor\n\nGaaffii barnootaa kee barreessi:\n/ask Explain Newton’s second law\n/teach Photosynthesis\n/lesson Quadratic equations\n\nAfaan Oromoo fi English ni deeggara.');
   else if (data === 'action:notifications') await sendText(chatId, '🔔 Beeksisa guyyaa guyyaa: /notify jechuun banuu, /mute jechuun cufuu.');
 }
@@ -633,7 +635,9 @@ router.post('/jobs/:job', async (req: Request, res: Response) => {
       const telegramId = Number(profile.telegramId || doc.id);
       if (!Number.isFinite(chatId) || !Number.isFinite(telegramId)) continue;
       if (job === 'daily-quiz') await sendDailyQuiz(chatId, telegramId);
-      else if (job === 'daily-reminder') {\n        await sendText(chatId, '⏰ Yeroo barnootaa kee! Karoora guyyaa kee ilaali; daqiiqaa 60 shaakali.', { inline_keyboard: [[{ text: '📅 Open Daily Study Plan', callback_data: 'action:plan' }], [{ text: '🚀 Start Daily Quiz', callback_data: 'action:quiz' }]] });\n      }
+      else if (job === 'daily-reminder') {
+        await sendText(chatId, '⏰ Yeroo barnootaa kee! Karoora guyyaa kee ilaali; daqiiqaa 60 shaakali.', { inline_keyboard: [[{ text: '📅 Open Daily Study Plan', callback_data: 'action:plan' }], [{ text: '🚀 Start Daily Quiz', callback_data: 'action:quiz' }]] });
+      }
       else await sendLeaderboard(chatId);
       sent += 1;
     }
