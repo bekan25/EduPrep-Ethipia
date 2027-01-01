@@ -19,6 +19,7 @@ import {
 import { EXAM_CATALOG, SAMPLE_QUESTIONS } from './src/shared/curriculum.ts';
 import { loadVerifiedDiagnosticQuestions } from './server/diagnosticQuestions.ts';
 import { registerAdminMaterialRoutes } from './server/adminStudyMaterials.ts';
+import { registerAdminQuestionBankRoutes } from './server/adminQuestionBank.ts';
 import type {
   ExamResultPayload,
   GradedQuestionReview,
@@ -41,6 +42,7 @@ app.use((_req, res, next) => {
 app.use(express.json({ limit: '512kb' }));
 app.use('/api/telegram', telegramRouter);
 registerAdminMaterialRoutes(app);
+registerAdminQuestionBankRoutes(app);
 
 // Simple sliding-window in-memory rate limiter per key
 const rateBuckets = new Map<string, { count: number; resetAt: number }>();
