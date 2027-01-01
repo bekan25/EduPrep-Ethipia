@@ -366,6 +366,8 @@ export function ExamCenterView({
           body: JSON.stringify({
             subjectId: req.subjectId,
             topic: req.topic,
+            gradeLevel: profile.gradeLevel ?? 12,
+            stream: profile.stream,
             language: lang,
           }),
         });
