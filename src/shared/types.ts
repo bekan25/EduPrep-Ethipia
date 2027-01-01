@@ -61,7 +61,7 @@ export interface UserProfile {
     startedAt?: unknown;
     expiresAt?: { toDate?: () => Date; toMillis?: () => number };
     paymentId?: string;
-    provider?: 'manual' | 'santimpay';
+    provider?: 'manual';
     updatedAt?: unknown;
   };
 }
