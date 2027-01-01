@@ -3,6 +3,7 @@ import { Buffer } from 'node:buffer';
 import { Router, type Request, type Response } from 'express';
 import { cert, getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
+import { projectId as clientFirebaseProjectId } from './authMiddleware.ts';
 
 type Button = { text: string; url: string } | { text: string; web_app: { url: string } };
 type Update = { message?: { text?: string; chat: { id: number }; from?: { first_name?: string } } };
@@ -89,6 +90,10 @@ router.post('/mini-app/auth', async (req: Request, res: Response) => {
     };
     if (!credentials.project_id || !credentials.client_email || !credentials.private_key) {
       res.status(503).json({ error: 'Firebase server credentials are incomplete.' });
+      return;
+    }
+    if (credentials.project_id !== clientFirebaseProjectId) {
+      res.status(503).json({ error: 'Firebase server credentials do not match the configured Firebase project.' });
       return;
     }
 
