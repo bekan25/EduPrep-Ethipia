@@ -8,8 +8,8 @@ type Button = { text: string; url: string } | { text: string; web_app: { url: st
 type Language = 'om' | 'am' | 'en';
 type Update = { message?: { text?: string; chat: { id: number }; from?: { id?: number; first_name?: string } } };
 type QuestionDoc = {
-  promptEn?: string; promptOm?: string; optionsEn?: string[]; optionsOm?: string[];
-  correctAnswer?: string; explanationEn?: string; explanationOm?: string;
+  promptEn?: string; promptOm?: string; promptAm?: string; optionsEn?: string[]; optionsOm?: string[]; optionsAm?: string[];
+  correctAnswer?: string; explanationEn?: string; explanationOm?: string; explanationAm?: string;
   subjectId?: string; gradeLevel?: number; verificationStatus?: string;
   publicationStatus?: string; sourceLabel?: string;
 };
@@ -165,22 +165,22 @@ function optionIndex(question: QuestionDoc): number {
   }
   return -1;
 }
-async function sendQuiz(chatId: number, item: { id: string; data: QuestionDoc }) {
+async function sendQuiz(chatId: number, item: { id: string; data: QuestionDoc }, language: Language) {
   const q = item.data;
-  const options = q.optionsEn || [];
+  const options = language === 'am' && q.optionsAm?.length ? q.optionsAm : language === 'om' && q.optionsOm?.length ? q.optionsOm : q.optionsEn || [];
   const correct = optionIndex(q);
   if (correct < 0) {
     await sendText(chatId, 'Gaaffiin kun deebii isaa sirnaan hin qindeessine; admin akka sirreessuuf dhiifama.');
     return;
   }
-  const prompt = q.promptOm?.trim() ? `${q.promptOm}\n\n${q.promptEn}` : q.promptEn!;
+  const prompt = language === 'am' && q.promptAm?.trim() ? q.promptAm : language === 'om' && q.promptOm?.trim() ? q.promptOm : q.promptEn!;
   await api('sendPoll', {
     chat_id: chatId,
     question: prompt.slice(0, 290),
     options: options.map((value) => value.slice(0, 100)),
     type: 'quiz',
     correct_option_id: correct,
-    explanation: (q.explanationOm?.trim() ? `${q.explanationOm}\n\n${q.explanationEn}` : q.explanationEn!).slice(0, 190),
+    explanation: (language === 'am' && q.explanationAm?.trim() ? q.explanationAm : language === 'om' && q.explanationOm?.trim() ? q.explanationOm : q.explanationEn!).slice(0, 190),
     is_anonymous: false,
   });
 }
@@ -193,7 +193,7 @@ async function sendDailyQuiz(chatId: number, language: Language) {
   const day = Math.floor(Date.now() / 86_400_000);
   const item = items[day % items.length];
   await sendText(chatId, BOT_TEXT[language].quiz);
-  await sendQuiz(chatId, item);
+  await sendQuiz(chatId, item, language);
 }
 async function sendWeeklyChallenge(chatId: number, language: Language) {
   const items = await publishedQuestions(100);
@@ -204,8 +204,8 @@ async function sendWeeklyChallenge(chatId: number, language: Language) {
   const week = Math.floor(Date.now() / (7 * 86_400_000));
   const start = week % items.length;
   const selected = Array.from({ length: Math.min(5, items.length) }, (_, i) => items[(start + i) % items.length]);
-  await sendText(chatId, `🏆 Weekly Challenge\nGaaffilee ${selected.length}. Qabxii kee lakkaa’i; torban kana of madaali!`);
-  for (const item of selected) await sendQuiz(chatId, item);
+  await sendText(chatId, `${BOT_TEXT[language].challenge}\nQuestions: ${selected.length}. Track your score this week!`);
+  for (const item of selected) await sendQuiz(chatId, item, language);
 }
 async function sendNotes(chatId: number, language: Language) {
   const snapshot = await database().collection('resources')
@@ -217,11 +217,11 @@ async function sendNotes(chatId: number, language: Language) {
     return;
   }
   const lines = rows.map((data, index) => {
-    const title = String(data.titleOm || data.titleEn || 'Study material').slice(0, 100);
+    const title = String((language === 'am' ? data.titleAm : language === 'en' ? data.titleEn : data.titleOm) || data.titleEn || data.titleOm || 'Study material').slice(0, 100);
     const subject = String(data.subjectId || 'General').slice(0, 40);
     return `${index + 1}. ${title} (${subject})\n${data.resourceUrl}`;
   });
-  await sendText(chatId, `📚 Study Notes\n\n${lines.join('\n\n')}`);
+  await sendText(chatId, `${BOT_TEXT[language].notes}\n\n${lines.join('\n\n')}`);
 }
 async function sendLeaderboard(chatId: number, language: Language) {
   const snapshot = await database().collection('leaderboards')
@@ -236,7 +236,7 @@ async function sendLeaderboard(chatId: number, language: Language) {
     const points = typeof data.points === 'number' ? Math.max(0, data.points) : 0;
     return `${index + 1}. ${name} — ${points} XP`;
   });
-  await sendText(chatId, `🥇 Top 10 Leaderboard\n\n${lines.join('\n')}\n\nQabxiin kun galmee platform irraa fudhatame.`);
+  await sendText(chatId, `${BOT_TEXT[language].leaderboard}\n\n${lines.join('\n')}\n\nPoints are from platform records.`);
 }
 
 router.get('/config', (_req: Request, res: Response) => {
