@@ -517,10 +517,10 @@ service cloud.firestore {
       allow delete: if isValidId(lessonId) && isAdmin();
     }
 
-    // Question bank (published readable by signed-in users, teacher/admin manage)
+    // Question bank: answer-bearing documents are accessible only to trusted staff.
+    // Students use the server API, which strips answers before returning question lists.
     match /questions/{questionId} {
-      allow get: if isValidId(questionId) && isSignedIn() && ((resource.data.publicationStatus == 'published' && resource.data.verificationStatus == 'verified') || isTeacher() || isReviewer());
-      allow list: if isSignedIn() && ((resource.data.publicationStatus == 'published' && resource.data.verificationStatus == 'verified') || isTeacher() || isReviewer());
+      allow get, list: if isValidId(questionId) && isSignedIn() && (isTeacher() || isReviewer());
       allow create: if isValidId(questionId) && isTeacher() && isValidQuestion(incoming())
         && incoming().authorId == request.auth.uid
         && incoming().createdAt == request.time
