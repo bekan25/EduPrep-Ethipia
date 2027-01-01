@@ -76,7 +76,7 @@ export function registerAdminQuestionBankRoutes(app: Express) {
   app.get('/api/admin/question-bank/grade10-drafts', verifyFirebaseToken, async (req: AuthenticatedRequest, res: Response) => {
     if (!(await requireQuestionAdmin(req, res))) return;
     try {
-      const snapshot = await getQuestionDb().collection('questions').get();
+      const snapshot = await getQuestionDb().collection('questions').where('gradeLevel', '==', 10).get();
       const questions = snapshot.docs
         .map((doc) => ({ ...doc.data(), id: doc.id }))
         .filter((q) => q.gradeLevel === 10 && q.aiGenerated === true && q.publicationStatus === 'draft')
