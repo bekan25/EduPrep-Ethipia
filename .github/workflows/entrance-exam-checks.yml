@@ -1,0 +1,25 @@
+name: Entrance exam checks
+
+on:
+  push:
+    branches:
+      - feat/euee-verified-question-bank
+  pull_request:
+    branches:
+      - feat/telegram-all-in-one-learning-hub
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - run: bun install
+      - run: bun run lint
+      - run: bun run build

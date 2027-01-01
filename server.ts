@@ -18,7 +18,8 @@ import {
   persistExamSession,
   type ServerExamSession,
 } from './server/examStore.ts';
-import { EXAM_CATALOG, SAMPLE_QUESTIONS } from './src/shared/curriculum.ts';
+import { EXAM_CATALOG } from './src/shared/curriculum.ts';
+import { getFirebaseAdminFirestore } from './server/firebaseAdmin.ts';
 import type {
   ExamResultPayload,
   GradedQuestionReview,
@@ -92,6 +93,61 @@ function toPublicQuestion(q: QuestionItem): PublicExamQuestion {
     approvedLanguages: q.approvedLanguages,
     sourceLabel: q.sourceLabel,
   };
+}
+
+const NATURAL_SUBJECT_IDS = new Set(['math', 'physics', 'chemistry', 'biology', 'english', 'aptitude']);
+const SOCIAL_SUBJECT_IDS = new Set(['history', 'geography', 'economics', 'english', 'aptitude']);
+
+async function loadVerifiedEntranceQuestions(uid: string, language: Language): Promise<{ questions: QuestionItem[]; stream: 'natural' | 'social' }> {
+  const db = getFirebaseAdminFirestore();
+  const [profileSnap, questionsSnap] = await Promise.all([
+    db.collection('users').doc(uid).get(),
+    db.collection('questions')
+      .where('gradeLevel', '==', 12)
+      .where('verificationStatus', '==', 'verified')
+      .where('publicationStatus', '==', 'published')
+      .limit(1000)
+      .get(),
+  ]);
+  if (!profileSnap.exists) {
+    throw new Error('STUDENT_PROFILE_NOT_FOUND');
+  }
+  const profile = profileSnap.data() as { gradeLevel?: number; stream?: string } | undefined;
+  if (!profile || profile.gradeLevel !== 12 || (profile.stream !== 'natural' && profile.stream !== 'social')) {
+    throw new Error('GRADE_12_PROFILE_REQUIRED');
+  }
+  const stream = profile.stream;
+  const allowedSubjects = stream === 'natural' ? NATURAL_SUBJECT_IDS : SOCIAL_SUBJECT_IDS;
+  const questions = questionsSnap.docs
+    .map((doc) => ({ ...doc.data(), id: doc.id }) as QuestionItem)
+    .filter((q) =>
+      q.gradeLevel === 12 &&
+      allowedSubjects.has(q.subjectId) &&
+      q.verificationStatus === 'verified' &&
+      q.publicationStatus === 'published' &&
+      typeof q.chapter === 'string' && q.chapter.trim().length > 0 &&
+      typeof q.topic === 'string' && q.topic.trim().length > 0 &&
+      typeof q.promptEn === 'string' &&
+      q.promptEn.trim().length > 0 &&
+      typeof q.correctAnswer === 'string' &&
+      q.correctAnswer.trim().length > 0 &&
+      typeof q.explanationEn === 'string' &&
+      q.explanationEn.trim().length > 0 &&
+      (q.questionType !== 'mcq' || (Array.isArray(q.optionsEn) && q.optionsEn.length >= 2)) &&
+      Array.isArray(q.approvedLanguages) &&
+      q.approvedLanguages.includes('en') &&
+      (language === 'en' || (
+        q.approvedLanguages.includes(language) &&
+        (language === 'om'
+          ? typeof q.promptOm === 'string' && q.promptOm.trim().length > 0 &&
+            typeof q.explanationOm === 'string' && q.explanationOm.trim().length > 0 &&
+            (q.questionType !== 'mcq' || (Array.isArray(q.optionsOm) && q.optionsOm.length >= 2))
+          : typeof q.promptAm === 'string' && q.promptAm.trim().length > 0 &&
+            typeof q.explanationAm === 'string' && q.explanationAm.trim().length > 0 &&
+            (q.questionType !== 'mcq' || (Array.isArray(q.optionsAm) && q.optionsAm.length >= 2)))
+      )),
+    );
+  return { questions, stream };
 }
 
 function buildResult(session: ServerExamSession, language: Language): ExamResultPayload {
@@ -264,7 +320,7 @@ const startExamSchema = z.object({
   language: z.enum(['om', 'am', 'en']).default('en'),
 });
 
-app.post('/api/exams/start', verifyFirebaseToken, (req: AuthenticatedRequest, res: Response) => {
+app.post('/api/exams/start', verifyFirebaseToken, async (req: AuthenticatedRequest, res: Response) => {
   const uid = req.auth!.uid;
   if (!checkRateLimit(`start:${uid}`, 30, 60_000)) {
     res.status(429).json({ error: 'Too many exam requests. Please wait a moment.' });
@@ -284,59 +340,79 @@ app.post('/api/exams/start', verifyFirebaseToken, (req: AuthenticatedRequest, re
     return;
   }
 
-  let pool: QuestionItem[] = [...SAMPLE_QUESTIONS];
-  if (examId === 'exam-esslce-full') {
-    pool = [...SAMPLE_QUESTIONS];
-  } else if (examId === 'exam-full-natural') {
-    pool = SAMPLE_QUESTIONS.filter((q) =>
-      ['math', 'physics', 'chemistry', 'biology', 'english', 'aptitude'].includes(q.subjectId),
-    );
-  } else if (examId === 'exam-social-mock') {
-    pool = SAMPLE_QUESTIONS.filter((q) =>
-      ['history', 'geography', 'economics', 'english', 'aptitude'].includes(q.subjectId),
-    );
-  } else if (examId === 'exam-quick-multilingual') {
-    pool = SAMPLE_QUESTIONS.filter(
-      (q) =>
+  try {
+    const { questions: bank, stream } = await loadVerifiedEntranceQuestions(uid, language);
+    if (catalogItem.stream !== 'common' && catalogItem.stream !== stream) {
+      res.status(403).json({ error: 'This mock exam is not available for your selected stream.' });
+      return;
+    }
+
+    let pool = bank;
+    if (catalogItem.subjectId !== 'all') {
+      pool = pool.filter((q) => q.subjectId === catalogItem.subjectId);
+    }
+    if (examId === 'exam-quick-multilingual') {
+      pool = pool.filter((q) =>
         q.approvedLanguages.includes('om') &&
         q.approvedLanguages.includes('am') &&
         q.approvedLanguages.includes('en'),
-    );
-  } else if (catalogItem.subjectId !== 'all') {
-    pool = SAMPLE_QUESTIONS.filter((q) => q.subjectId === catalogItem.subjectId);
+      );
+    }
+
+    if (pool.length < catalogItem.questionCount) {
+      res.status(409).json({
+        error: 'NOT_ENOUGH_VERIFIED_QUESTIONS',
+        message: `Only ${pool.length} verified and published Grade 12 questions are available for this exam. The admin must review and publish more questions before this mock can start.`,
+        availableCount: pool.length,
+        requiredCount: catalogItem.questionCount,
+      });
+      return;
+    }
+
+    const ordered = randomize ? shuffleArray(pool) : pool;
+    const selected = ordered.slice(0, catalogItem.questionCount);
+    const now = Date.now();
+    const sessionId = crypto.randomUUID();
+    const localizedTitle =
+      language === 'om'
+        ? catalogItem.titleOm
+        : language === 'am'
+          ? catalogItem.titleAm
+          : catalogItem.titleEn;
+
+    const session: ServerExamSession = {
+      sessionId,
+      ownerId: uid,
+      examId: catalogItem.id,
+      examTitle: localizedTitle,
+      subjectId: catalogItem.subjectId,
+      mode: catalogItem.mode,
+      markingScheme,
+      durationSeconds: catalogItem.durationSeconds,
+      startedAtMs: now,
+      expiresAtMs: now + catalogItem.durationSeconds * 1000,
+      updatedAtMs: now,
+      questions: selected,
+      answers: {},
+      flaggedIds: new Set<string>(),
+      submitted: false,
+    };
+
+    persistExamSession(session);
+    res.json(serializePublicSession(session));
+  } catch (error) {
+    const code = error instanceof Error ? error.message : '';
+    if (code === 'GRADE_12_PROFILE_REQUIRED') {
+      res.status(403).json({ error: 'Grade 12 profile with a selected stream is required for the entrance exam.' });
+      return;
+    }
+    if (code === 'STUDENT_PROFILE_NOT_FOUND') {
+      res.status(404).json({ error: 'Student profile was not found.' });
+      return;
+    }
+    console.error('Failed to load verified entrance exam questions:', error);
+    res.status(503).json({ error: 'Verified entrance-exam question bank is temporarily unavailable. Please try again later.' });
   }
-
-  const ordered = randomize ? shuffleArray(pool) : pool;
-  const selected = ordered.slice(0, Math.min(catalogItem.questionCount, ordered.length));
-  const now = Date.now();
-  const sessionId = crypto.randomUUID();
-  const localizedTitle =
-    language === 'om'
-      ? catalogItem.titleOm
-      : language === 'am'
-        ? catalogItem.titleAm
-        : catalogItem.titleEn;
-
-  const session: ServerExamSession = {
-    sessionId,
-    ownerId: uid,
-    examId: catalogItem.id,
-    examTitle: localizedTitle,
-    subjectId: catalogItem.subjectId,
-    mode: catalogItem.mode,
-    markingScheme,
-    durationSeconds: catalogItem.durationSeconds,
-    startedAtMs: now,
-    expiresAtMs: now + catalogItem.durationSeconds * 1000,
-    updatedAtMs: now,
-    questions: selected,
-    answers: {},
-    flaggedIds: new Set<string>(),
-    submitted: false,
-  };
-
-  persistExamSession(session);
-  res.json(serializePublicSession(session));
 });
 
 const microQuizSchema = z.object({
@@ -345,8 +421,8 @@ const microQuizSchema = z.object({
   language: z.enum(['om', 'am', 'en']).default('en'),
 });
 
-// 10-Minute Micro-Quiz Generator targeting the student's weakest topic
-app.post('/api/exams/micro-quiz', verifyFirebaseToken, (req: AuthenticatedRequest, res: Response) => {
+// 10-Minute Micro-Quiz uses only verified, published Grade 12 questions.
+app.post('/api/exams/micro-quiz', verifyFirebaseToken, async (req: AuthenticatedRequest, res: Response) => {
   const uid = req.auth!.uid;
   if (!checkRateLimit(`micro:${uid}`, 30, 60_000)) {
     res.status(429).json({ error: 'Too many quiz requests. Please wait a moment.' });
@@ -361,60 +437,68 @@ app.post('/api/exams/micro-quiz', verifyFirebaseToken, (req: AuthenticatedReques
   const { subjectId, topic, language } = parsed.data;
   const topicTerm = (topic || '').trim().toLowerCase();
 
-  // Prioritize exact topic matches, then subject matches, then pad up to 5 items
-  const topicMatches = topicTerm
-    ? SAMPLE_QUESTIONS.filter(
-        (q) =>
+  try {
+    const { questions: bank } = await loadVerifiedEntranceQuestions(uid, language);
+    const subjectPool = subjectId && subjectId !== 'all'
+      ? bank.filter((q) => q.subjectId === subjectId)
+      : bank;
+    const topicMatches = topicTerm
+      ? subjectPool.filter((q) =>
           q.topic.toLowerCase().includes(topicTerm) ||
           q.chapter.toLowerCase().includes(topicTerm),
-      )
-    : [];
-  const subjectMatches =
-    subjectId && subjectId !== 'all'
-      ? SAMPLE_QUESTIONS.filter(
-          (q) => q.subjectId === subjectId && !topicMatches.some((t) => t.id === q.id),
         )
       : [];
-  const filler = SAMPLE_QUESTIONS.filter(
-    (q) =>
-      !topicMatches.some((t) => t.id === q.id) &&
-      !subjectMatches.some((s) => s.id === q.id),
-  );
+    const sourcePool = topicMatches.length > 0 ? topicMatches : subjectPool;
+    const selected = shuffleArray(sourcePool).slice(0, 5);
+    if (selected.length === 0) {
+      res.status(409).json({
+        error: 'NO_VERIFIED_QUESTIONS',
+        message: 'No verified and published questions are available for this subject or topic yet.',
+      });
+      return;
+    }
 
-  const selected = [
-    ...shuffleArray(topicMatches),
-    ...shuffleArray(subjectMatches),
-    ...shuffleArray(filler),
-  ].slice(0, 5);
+    const now = Date.now();
+    const focusLabel = topic || (subjectId && subjectId !== 'all' ? subjectId.toUpperCase() : 'Mixed Topics');
+    const titleMap: Record<Language, string> = {
+      en: `10-Min Micro-Quiz: ${focusLabel}`,
+      om: `Shaakala Daqiiqaa 10: ${focusLabel}`,
+      am: `የ10 ደቂቃ ፈጣን ፈተና: ${focusLabel}`,
+    };
 
-  const now = Date.now();
-  const focusLabel = topic || (subjectId && subjectId !== 'all' ? subjectId.toUpperCase() : 'Mixed Topics');
-  const titleMap: Record<Language, string> = {
-    en: `10-Min Micro-Quiz: ${focusLabel}`,
-    om: `Shaakala Daqiiqaa 10: ${focusLabel}`,
-    am: `የ10 ደቂቃ ፈጣን ፈተና: ${focusLabel}`,
-  };
+    const session: ServerExamSession = {
+      sessionId: crypto.randomUUID(),
+      ownerId: uid,
+      examId: 'micro-quiz-10m',
+      examTitle: titleMap[language],
+      subjectId: subjectId || 'all',
+      mode: 'micro_quiz',
+      markingScheme: 'standard',
+      durationSeconds: 600,
+      startedAtMs: now,
+      expiresAtMs: now + 600 * 1000,
+      updatedAtMs: now,
+      questions: selected,
+      answers: {},
+      flaggedIds: new Set<string>(),
+      submitted: false,
+    };
 
-  const session: ServerExamSession = {
-    sessionId: crypto.randomUUID(),
-    ownerId: uid,
-    examId: 'micro-quiz-10m',
-    examTitle: titleMap[language],
-    subjectId: subjectId || 'all',
-    mode: 'micro_quiz',
-    markingScheme: 'standard',
-    durationSeconds: 600,
-    startedAtMs: now,
-    expiresAtMs: now + 600 * 1000,
-    updatedAtMs: now,
-    questions: selected,
-    answers: {},
-    flaggedIds: new Set<string>(),
-    submitted: false,
-  };
-
-  persistExamSession(session);
-  res.json(serializePublicSession(session));
+    persistExamSession(session);
+    res.json(serializePublicSession(session));
+  } catch (error) {
+    const code = error instanceof Error ? error.message : '';
+    if (code === 'GRADE_12_PROFILE_REQUIRED') {
+      res.status(403).json({ error: 'Grade 12 profile with a selected stream is required for entrance-exam practice.' });
+      return;
+    }
+    if (code === 'STUDENT_PROFILE_NOT_FOUND') {
+      res.status(404).json({ error: 'Student profile was not found.' });
+      return;
+    }
+    console.error('Failed to load verified micro-quiz questions:', error);
+    res.status(503).json({ error: 'Verified question bank is temporarily unavailable. Please try again later.' });
+  }
 });
 
 const saveAnswerSchema = z.object({
