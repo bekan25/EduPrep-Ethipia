@@ -5,7 +5,7 @@ import { getApp, getApps } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 
 type Button = { text: string; url: string } | { text: string; web_app: { url: string } };
-type Update = { message?: { text?: string; chat: { id: number }; from?: { first_name?: string } } };
+type Update = { message?: { text?: string; chat: { id: number }; from?: { id?: number; first_name?: string } }; callback_query?: { id: string; data?: string; from: { id: number; first_name?: string }; message?: { chat: { id: number } } } };
 type QuestionDoc = {
   promptEn?: string; promptOm?: string; optionsEn?: string[]; optionsOm?: string[];
   correctAnswer?: string; explanationEn?: string; explanationOm?: string;
@@ -65,6 +65,86 @@ async function sendText(chatId: number, text: string, replyMarkup?: Record<strin
     ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
   });
 }
+
+type StudentProfile = { grade?: number; subject?: string; stream?: 'natural' | 'social' | 'both'; location?: 'ethiopia' | 'abroad' };
+const SUBJECTS = [
+  { id: 'math', label: 'Mathematics', stream: 'natural' }, { id: 'physics', label: 'Physics', stream: 'natural' },
+  { id: 'chemistry', label: 'Chemistry', stream: 'natural' }, { id: 'biology', label: 'Biology', stream: 'natural' },
+  { id: 'english', label: 'English', stream: 'both' }, { id: 'aptitude', label: 'Aptitude', stream: 'both' },
+  { id: 'history', label: 'History', stream: 'social' }, { id: 'geography', label: 'Geography', stream: 'social' },
+  { id: 'economics', label: 'Economics', stream: 'social' }, { id: 'civics', label: 'Civics', stream: 'social' },
+] as const;
+async function getStudentProfile(id: number): Promise<StudentProfile> {
+  const snap = await database().collection('telegramStudents').doc(String(id)).get();
+  return snap.exists ? snap.data() as StudentProfile : {};
+}
+async function saveStudentProfile(id: number, patch: Partial<StudentProfile>, name?: string) {
+  await database().collection('telegramStudents').doc(String(id)).set({
+    ...patch, telegramId: id, ...(name ? { firstName: name.slice(0, 60) } : {}), updatedAt: new Date().toISOString(),
+  }, { merge: true });
+}
+function menuKeyboard() {
+  return { inline_keyboard: [
+    [{ text: '🎓 Grade', callback_data: 'menu:grade' }, { text: '📚 Subject', callback_data: 'menu:subject' }],
+    [{ text: '🧪 Stream', callback_data: 'menu:stream' }, { text: '🌍 Location', callback_data: 'menu:location' }],
+    [{ text: '📝 Daily Quiz', callback_data: 'action:quiz' }, { text: '📖 Study Notes', callback_data: 'action:notes' }],
+    [{ text: '🏆 Weekly Challenge', callback_data: 'action:challenge' }, { text: '🥇 Leaderboard', callback_data: 'action:leaderboard' }],
+    [{ text: '💡 Exam Tips', callback_data: 'action:tips' }],
+  ] };
+}
+async function showProfileMenu(chatId: number, id: number, section: string) {
+  const p = await getStudentProfile(id);
+  if (section === 'grade') {
+    await sendText(chatId, '🎓 Grade kee filadhu:', { inline_keyboard: [[9, 10, 11, 12].map((g) => ({ text: p.grade === g ? `✅ Grade ${g}` : `Grade ${g}`, callback_data: `set:grade:${g}` }))] });
+  } else if (section === 'stream') {
+    await sendText(chatId, '🧪 Stream kee filadhu:', { inline_keyboard: [
+      [{ text: p.stream === 'natural' ? '✅ Natural Science' : 'Natural Science', callback_data: 'set:stream:natural' }],
+      [{ text: p.stream === 'social' ? '✅ Social Science' : 'Social Science', callback_data: 'set:stream:social' }],
+      [{ text: p.stream === 'both' ? '✅ Both' : 'Both', callback_data: 'set:stream:both' }],
+    ] });
+  } else if (section === 'location') {
+    await sendText(chatId, '🌍 Eessa jiraatta?', { inline_keyboard: [
+      [{ text: p.location === 'ethiopia' ? '✅ Ethiopia 🇪🇹' : 'Ethiopia 🇪🇹', callback_data: 'set:location:ethiopia' }],
+      [{ text: p.location === 'abroad' ? '✅ Abroad 🌍' : 'Abroad 🌍', callback_data: 'set:location:abroad' }],
+    ] });
+  } else {
+    const subjects = SUBJECTS.filter((s) => !p.stream || p.stream === 'both' || s.stream === 'both' || s.stream === p.stream);
+    const rows: Array<Array<{ text: string; callback_data: string }>> = [];
+    for (let i = 0; i < subjects.length; i += 2) rows.push(subjects.slice(i, i + 2).map((s) => ({ text: p.subject === s.id ? `✅ ${s.label}` : s.label, callback_data: `set:subject:${s.id}` })));
+    await sendText(chatId, '📚 Subject kee filadhu:', { inline_keyboard: rows });
+  }
+}
+async function showMainMenu(chatId: number, id: number, name: string) {
+  const p = await getStudentProfile(id);
+  await sendText(chatId, `👋 Akkam ${name}! Baga gara EthioEduPrep dhuftan.\\n\\n🎓 Grade: ${p.grade ? `Grade ${p.grade}` : 'Not set'}\\n📚 Subject: ${p.subject || 'Not set'}\\n🧪 Stream: ${p.stream || 'Not set'}\\n🌍 Location: ${p.location || 'Not set'}\\n\\nFilannoo kee qindeessi; quiz fi barnoota siif mijatu argatta.\\n\\nCommands: /profile /grade /subject /stream /location /quiz /notes /challenge /leaderboard /tips`, menuKeyboard());
+}
+async function sendExamTips(chatId: number) {
+  await sendText(chatId, '💡 Exam Tips\\n\\n1. Gaaffii hunda of eeggannoodhaan dubbisi.\\n2. Yeroo qormaataa qoodadhu.\\n3. Filannoowwan hunda madaali.\\n4. Gaaffilee dogoggorte irra deebi’ii baradhu.\\n5. Hirriba gahaa argadhu.');
+}
+async function handleCallback(q: NonNullable<Update['callback_query']>) {
+  const chatId = q.message?.chat.id;
+  if (!chatId) { await api('answerCallbackQuery', { callback_query_id: q.id }); return; }
+  const id = q.from.id; const data = q.data || '';
+  await api('answerCallbackQuery', { callback_query_id: q.id });
+  if (data.startsWith('menu:')) { await showProfileMenu(chatId, id, data.slice(5)); return; }
+  if (data.startsWith('set:')) {
+    const [, field, value] = data.split(':');
+    if (field === 'grade' && ['9','10','11','12'].includes(value)) await saveStudentProfile(id, { grade: Number(value) }, q.from.first_name);
+    else if (field === 'stream' && ['natural','social','both'].includes(value)) await saveStudentProfile(id, { stream: value as StudentProfile['stream'], subject: '' }, q.from.first_name);
+    else if (field === 'location' && ['ethiopia','abroad'].includes(value)) await saveStudentProfile(id, { location: value as StudentProfile['location'] }, q.from.first_name);
+    else if (field === 'subject' && SUBJECTS.some((s) => s.id === value)) await saveStudentProfile(id, { subject: value }, q.from.first_name);
+    else { await sendText(chatId, 'Filannoon sirrii miti. /profile fayyadami.'); return; }
+    await sendText(chatId, '✅ Filannoon kee Firestore keessatti olkaa’ame.');
+    await showMainMenu(chatId, id, q.from.first_name || 'Student');
+    return;
+  }
+  if (data === 'action:quiz') await sendDailyQuiz(chatId, id);
+  else if (data === 'action:notes') await sendNotes(chatId);
+  else if (data === 'action:challenge') await sendWeeklyChallenge(chatId);
+  else if (data === 'action:leaderboard') await sendLeaderboard(chatId);
+  else if (data === 'action:tips') await sendExamTips(chatId);
+}
+
 function validQuestion(data: QuestionDoc): boolean {
   const options = Array.isArray(data.optionsEn) ? data.optionsEn : [];
   return data.verificationStatus === 'verified' && data.publicationStatus === 'published'
@@ -111,8 +191,24 @@ async function sendQuiz(chatId: number, item: { id: string; data: QuestionDoc })
     is_anonymous: false,
   });
 }
-async function sendDailyQuiz(chatId: number) {
-  const items = await publishedQuestions(50);
+async function sendDailyQuiz(chatId: number, telegramId?: number) {
+  let items = await publishedQuestions(50);
+  if (telegramId) {
+    const p = await getStudentProfile(telegramId);
+    if (!p.grade || !p.subject || !p.stream) {
+      await sendText(chatId, 'Quiz jalqabuuf Grade, Subject fi Stream filadhu.', menuKeyboard());
+      return;
+    }
+    items = items.filter(({ data }) => {
+      const q = data as QuestionDoc & { grade?: number };
+      const grade = Number(q.gradeLevel ?? q.grade);
+      const subject = String(q.subjectId || '').toLowerCase();
+      const natural = ['math','physics','chemistry','biology'];
+      const social = ['history','geography','economics','civics'];
+      const streamOk = p.stream === 'both' || (p.stream === 'natural' && (natural.includes(subject) || ['english','aptitude'].includes(subject))) || (p.stream === 'social' && (social.includes(subject) || ['english','aptitude'].includes(subject)));
+      return grade === p.grade && subject === p.subject && streamOk;
+    });
+  }
   if (!items.length) {
     await sendText(chatId, 'Gaaffiin mirkanaa’ee maxxanfame ammaaf hin jiru. Admin qabiyyee haaraa yeroo maxxansu deebi’i.');
     return;
@@ -191,6 +287,12 @@ router.post('/webhook', async (req: Request, res: Response) => {
   const supplied = req.header('x-telegram-bot-api-secret-token') || '';
   if (!equalSecret(expected, supplied)) { res.status(401).json({ error: 'Unauthorized webhook request.' }); return; }
   const update = req.body as Update;
+  if (update.callback_query) {
+    try { await handleCallback(update.callback_query); }
+    catch (error) { console.error('Telegram callback failed:', error); }
+    res.sendStatus(200);
+    return;
+  }
   const message = update.message;
   const rawText = message?.text?.trim() || '';
   const chatId = message?.chat?.id;
@@ -210,18 +312,18 @@ router.post('/webhook', async (req: Request, res: Response) => {
   if (group) buttons.push([{ text: '👥 Student Group', url: group }]);
 
   try {
-    if (cmd === '/start' || cmd === '/help') {
-      await sendText(chatId,
-        `Akkam ${firstName}! Baga gara EthioEduPrep dhuftan.\n\n📝 /quiz — Daily Quiz\n📖 /answer ID — deebii fi ibsa gaaffii\n📚 /notes — Study Notes\n💡 /tips — Exam Tips\n🏆 /challenge — Weekly Challenge\n🥇 /leaderboard — Top 10\n\nGaaffileen quiz adminiin mirkanaa’an qofa.`,
-        { inline_keyboard: buttons });
+    if (cmd === '/start' || cmd === '/help' || cmd === '/menu' || cmd === '/profile') {
+      await showMainMenu(chatId, message?.from?.id || chatId, firstName);
+    } else if (cmd === '/grade' || cmd === '/subject' || cmd === '/stream' || cmd === '/location') {
+      await showProfileMenu(chatId, message?.from?.id || chatId, cmd.slice(1));
     } else if (cmd === '/quiz') {
-      await sendDailyQuiz(chatId);
+      await sendDailyQuiz(chatId, message?.from?.id || chatId);
     } else if (cmd === '/challenge') {
       await sendWeeklyChallenge(chatId);
     } else if (cmd === '/notes') {
       await sendNotes(chatId);
     } else if (cmd === '/tips') {
-      await sendText(chatId, '💡 Exam Tips\n\n1. Gaaffii hunda of eeggannoodhaan dubbisi.\n2. Yeroo qormaataa qoodadhu; gaaffii tokko irratti yeroo hin fixin.\n3. Deebii filachuu dura filannoowwan hunda madaali.\n4. Gaaffilee dogoggorte irra deebi’ii baradhu.\n5. Hirriba gahaa fi boqonnaa qormaata dura argadhu.');
+      await sendExamTips(chatId);
     } else if (cmd === '/leaderboard') {
       await sendLeaderboard(chatId);
     } else if (cmd === '/answer') {
