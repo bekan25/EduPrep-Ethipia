@@ -1,4 +1,4 @@
-import type { Language, Lesson, QuestionItem } from '../shared/types.ts';
+import type { Language, Lesson, PublicExamQuestion } from '../shared/types.ts';
 
 const OFFLINE_PACKS_KEY = 'eduprep-offline-packs-v1';
 const DATA_SAVER_KEY = 'eduprep-data-saver';
@@ -12,7 +12,7 @@ export interface OfflinePackRecord {
   sizeKb: number;
   downloadedAtIso: string;
   lessons?: Lesson[];
-  questions?: QuestionItem[];
+  questions?: PublicExamQuestion[];
 }
 
 export function getOfflinePacks(): Record<string, OfflinePackRecord> {
@@ -20,7 +20,39 @@ export function getOfflinePacks(): Record<string, OfflinePackRecord> {
     const raw = localStorage.getItem(OFFLINE_PACKS_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw) as Record<string, OfflinePackRecord>;
-    return parsed && typeof parsed === 'object' ? parsed : {};
+    if (!parsed || typeof parsed !== 'object') return {};
+    // Migrate older cached packs that may have stored answer-bearing question objects.
+    const safePacks = Object.fromEntries(
+      Object.entries(parsed).map(([key, pack]) => [
+        key,
+        {
+          ...pack,
+          questions: pack.questions?.map((question) => ({
+            id: question.id,
+            sharedContentId: question.sharedContentId,
+            subjectId: question.subjectId,
+            chapter: question.chapter,
+            topic: question.topic,
+            difficulty: question.difficulty,
+            questionType: question.questionType,
+            promptEn: question.promptEn,
+            promptOm: question.promptOm,
+            promptAm: question.promptAm,
+            optionsEn: question.optionsEn,
+            optionsOm: question.optionsOm,
+            optionsAm: question.optionsAm,
+            approvedLanguages: question.approvedLanguages,
+            sourceLabel: question.sourceLabel,
+          })),
+        },
+      ]),
+    ) as Record<string, OfflinePackRecord>;
+    try {
+      localStorage.setItem(OFFLINE_PACKS_KEY, JSON.stringify(safePacks));
+    } catch {
+      // Keep the sanitized in-memory result if storage is unavailable.
+    }
+    return safePacks;
   } catch {
     return {};
   }
