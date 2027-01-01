@@ -98,7 +98,7 @@ function toPublicQuestion(q: QuestionItem): PublicExamQuestion {
 const NATURAL_SUBJECT_IDS = new Set(['math', 'physics', 'chemistry', 'biology', 'english', 'aptitude']);
 const SOCIAL_SUBJECT_IDS = new Set(['history', 'geography', 'economics', 'english', 'aptitude']);
 
-async function loadVerifiedEntranceQuestions(uid: string): Promise<{ questions: QuestionItem[]; stream: 'natural' | 'social' }> {
+async function loadVerifiedEntranceQuestions(uid: string, language: Language): Promise<{ questions: QuestionItem[]; stream: 'natural' | 'social' }> {
   const db = getFirebaseAdminFirestore();
   const [profileSnap, questionsSnap] = await Promise.all([
     db.collection('users').doc(uid).get(),
@@ -132,7 +132,13 @@ async function loadVerifiedEntranceQuestions(uid: string): Promise<{ questions: 
       typeof q.explanationEn === 'string' &&
       q.explanationEn.trim().length > 0 &&
       Array.isArray(q.approvedLanguages) &&
-      q.approvedLanguages.includes('en'),
+      q.approvedLanguages.includes('en') &&
+      (language === 'en' || (
+        q.approvedLanguages.includes(language) &&
+        (language === 'om'
+          ? typeof q.promptOm === 'string' && q.promptOm.trim().length > 0 && typeof q.explanationOm === 'string' && q.explanationOm.trim().length > 0
+          : typeof q.promptAm === 'string' && q.promptAm.trim().length > 0 && typeof q.explanationAm === 'string' && q.explanationAm.trim().length > 0)
+      )),
     );
   return { questions, stream };
 }
@@ -328,7 +334,7 @@ app.post('/api/exams/start', verifyFirebaseToken, async (req: AuthenticatedReque
   }
 
   try {
-    const { questions: bank, stream } = await loadVerifiedEntranceQuestions(uid);
+    const { questions: bank, stream } = await loadVerifiedEntranceQuestions(uid, language);
     if (catalogItem.stream !== 'common' && catalogItem.stream !== stream) {
       res.status(403).json({ error: 'This mock exam is not available for your selected stream.' });
       return;
