@@ -429,13 +429,11 @@ export default function App() {
     setSigningIn(true);
     setAuthError(null);
     try {
-      if (auth.currentUser) {
-        await loadAuthenticatedUser(auth.currentUser);
-        return;
-      }
       const telegramInitData = window.Telegram?.WebApp?.initData;
       if (telegramInitData) {
         await signInWithTelegram(telegramInitData);
+      } else if (auth.currentUser) {
+        await loadAuthenticatedUser(auth.currentUser);
       } else {
         await signInWithGoogle();
       }
