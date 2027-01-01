@@ -25,7 +25,7 @@ async function adminRequest<T>(url: string, init?: RequestInit): Promise<T> {
 
 export function Grade10QuestionReviewPanel({ onPublished }: Props) {
   const [drafts, setDrafts] = useState<DraftQuestion[]>([]);
-  const [reviewNote, setReviewNote] = useState('Checked answer, explanation and Grade 10 topic alignment.');
+  const [reviewNote, setReviewNote] = useState('');
   const [loading, setLoading] = useState(false);
   const [importing, setImporting] = useState(false);
   const [publishingId, setPublishingId] = useState<string | null>(null);
@@ -113,7 +113,7 @@ export function Grade10QuestionReviewPanel({ onPublished }: Props) {
         <label className="mt-4 block text-xs font-semibold text-slate-600 dark:text-slate-300">
           Review note required for publishing
           <textarea value={reviewNote} onChange={(e) => setReviewNote(e.target.value)} rows={2}
-            className="neu-input mt-1 w-full rounded-xl p-3 text-sm" minLength={10} maxLength={500} />
+            className="neu-input mt-1 w-full rounded-xl p-3 text-sm" minLength={10} maxLength={500} placeholder="Explain what you checked for this batch (at least 10 characters)…" />
         </label>
         {notice && <p role="status" className="mt-3 rounded-xl border border-emerald-400/30 bg-emerald-400/10 p-3 text-sm text-emerald-700 dark:text-emerald-200">{notice}</p>}
         {error && <p role="alert" className="mt-3 rounded-xl border border-rose-400/30 bg-rose-400/10 p-3 text-sm text-rose-700 dark:text-rose-200">{error}</p>}
