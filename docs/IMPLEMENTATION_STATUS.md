@@ -27,6 +27,21 @@ This document records what the expansion branch actually implements. A roadmap i
 - Firebase CLI configuration now points to the Firestore rules and composite indexes in this repository.
 - Exam sessions are now stored in the Firestore `examSessions` collection through Firebase Admin, so API instances share active answers, flags, and submitted results. The active-session lookup has a matching composite index.
 
+## Telegram community integration setup
+
+The Telegram webhook route is `POST /api/telegram`. Configure these server-side Render environment variables (never expose them with a `VITE_` prefix):
+
+- `TELEGRAM_BOT_TOKEN`: token for `@EthioEduPrepBot`.
+- `TELEGRAM_WEBHOOK_SECRET`: random secret matching Telegram's `secret_token` setting.
+- `TELEGRAM_JOB_SECRET`: a separate random secret for the scheduled daily quiz endpoint.
+- `TELEGRAM_GROUP_ID`: numeric supergroup chat ID for `@EthPrepStudets`.
+- `TELEGRAM_ADMIN_IDS`: comma-separated numeric Telegram user IDs permitted to run `/dailyquiz`.
+- `TELEGRAM_AUTO_DELETE_SPAM`: keep `false` initially. Set `true` only after the bot is a group admin with Delete Messages permission.
+
+After the preview service has these secrets, register/verify the webhook with Telegram's `setWebhook` API using the preview URL `https://eduprep-ethipia-preview.onrender.com/api/telegram`, the same `secret_token`, and `allowed_updates=[\"message\",\"poll_answer\"]` so quiz answers reach the backend. Do not paste the bot token into chat, source control, issue comments, or screenshots.
+
+A Render Cron Job can POST to `/api/telegram/jobs/daily-quiz` once per day with header `x-telegram-job-secret`. The weekly leaderboard is calculated from Telegram quiz poll answers and can be viewed with `/leaderboard` or `/weekly`. The group ID, bot permissions, webhook delivery, Firestore service-account access, and actual poll/leaderboard behavior must be verified in preview before this is called live.
+
 ## Required deployment configuration
 
 For server-side Firestore reads on Render or another host, configure one of:
@@ -57,7 +72,9 @@ The following remain roadmap work and must not be represented as shipped:
 - Advanced reviewer workflow (evidence attachments, review comments, multi-reviewer decisions, and reviewer analytics).
 - School and parent portals, enrollment, consent, and reporting.
 - Class roster management, assignment edit/archive workflows, and automated Firestore security tests.
-- Community moderation, real-time quiz battles, and privacy-safe national/regional leaderboards.
+- Telegram community integration now includes a secret-verified Bot API webhook, group commands (/start, /help, /rules, /quiz, /dailyquiz, /leaderboard, /weekly), published-question Telegram quiz polls, weekly points from poll answers, and basic link/rate warning logs. Telegram leaderboard entries use Telegram display names and are separate from Firebase student accounts until an explicit account-linking flow is built.
+- Telegram moderation currently warns and logs suspicious links or rapid messages by default. Automatic deletion is opt-in and requires the bot to be a group admin with Delete Messages permission. Human review, configurable allowlists, appeals, and full moderation dashboard remain unfinished.
+- Weekly leaderboard is based on quiz answers recorded during the current ISO week; it is not yet a national/regional leaderboard and does not imply verified school or regional identity.
 - Voice tutor, Snap & Solve, document-grounded textbook assistant, career guidance, and certificates.
 - Firestore exam-session index deployment and production verification, retention/TTL policy, and concurrency testing remain required before release.
 - Complete offline content-pack lifecycle and conflict-resolution UX. The answer queue covers exam answer snapshots only.

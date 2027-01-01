@@ -18,6 +18,7 @@ import {
 } from './server/examStore.ts';
 import { loadPublishedExamQuestions, loadPublishedQuestionBank, loadPublishedQuestionById } from './server/questionRepository.ts';
 import { loadUserTopicEvidence } from './server/adaptiveRepository.ts';
+import { handleTelegramUpdate, publishDailyTelegramQuiz } from './server/telegramCommunity.ts';
 import { buildAdaptiveStudyPlan, calculateTopicMastery, estimateReadiness } from './src/shared/adaptiveLearning.ts';
 import { EXAM_CATALOG } from './src/shared/curriculum.ts';
 import type {
@@ -198,6 +199,48 @@ function buildResult(session: ServerExamSession, language: Language): ExamResult
 // Routes
 app.get('/api/health', (_req: Request, res: Response) => {
   res.json({ status: 'ok', service: 'eduprep-ethiopia' });
+});
+
+function matchesSecret(provided: string | undefined, expected: string | undefined): boolean {
+  if (!provided || !expected) return false;
+  const a = Buffer.from(provided);
+  const b = Buffer.from(expected);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+// Telegram Bot API webhook. Configure the same random secret in Telegram and Render.
+app.post('/api/telegram', async (req: Request, res: Response) => {
+  const expected = process.env.TELEGRAM_WEBHOOK_SECRET;
+  if (!expected || !matchesSecret(req.get('x-telegram-bot-api-secret-token'), expected)) {
+    res.status(401).json({ error: 'Unauthorized Telegram webhook.' });
+    return;
+  }
+  if (!req.body || !Number.isSafeInteger(req.body.update_id)) {
+    res.status(400).json({ error: 'Invalid Telegram update.' });
+    return;
+  }
+  try {
+    await handleTelegramUpdate(req.body);
+    res.status(200).json({ ok: true });
+  } catch (error) {
+    console.error('Telegram update processing failed:', error);
+    res.status(503).json({ error: 'Telegram update processing failed.' });
+  }
+});
+
+// Invoke from a Render Cron Job once per day; never expose the job secret to the browser.
+app.post('/api/telegram/jobs/daily-quiz', async (req: Request, res: Response) => {
+  if (!matchesSecret(req.get('x-telegram-job-secret'), process.env.TELEGRAM_JOB_SECRET)) {
+    res.status(401).json({ error: 'Unauthorized scheduled job.' });
+    return;
+  }
+  try {
+    const published = await publishDailyTelegramQuiz();
+    res.json({ ok: true, published });
+  } catch (error) {
+    console.error('Scheduled Telegram quiz failed:', error);
+    res.status(503).json({ error: 'Scheduled quiz could not be published.' });
+  }
 });
 
 app.get('/api/exams/catalog', (_req: Request, res: Response) => {
