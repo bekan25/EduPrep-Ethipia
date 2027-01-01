@@ -3,7 +3,7 @@ name: Payment preview checks
 on:
   push:
     branches:
-      - feat/santimpay-sandbox-payments
+      - feat/manual-payment-only
   pull_request:
     branches:
       - feat/telegram-all-in-one-learning-hub
