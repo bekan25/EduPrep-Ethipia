@@ -132,9 +132,9 @@ export function DashboardView({
     hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
 
   return (
-    <div className="space-y-6 animate-fade-up">
+    <div className="dashboard-shell space-y-6 animate-fade-up">
       {/* Greeting header */}
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border-subtle)] pb-5">
+      <div className="dashboard-hero flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-medium text-[var(--text-muted)]">
