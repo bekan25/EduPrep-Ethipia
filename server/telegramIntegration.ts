@@ -1,9 +1,17 @@
 import crypto from 'node:crypto';
 import { Buffer } from 'node:buffer';
 import { Router, type Request, type Response } from 'express';
+import { getApp, getApps } from 'firebase-admin/app';
+import { getFirestore } from 'firebase-admin/firestore';
 
 type Button = { text: string; url: string } | { text: string; web_app: { url: string } };
 type Update = { message?: { text?: string; chat: { id: number }; from?: { first_name?: string } } };
+type QuestionDoc = {
+  promptEn?: string; promptOm?: string; optionsEn?: string[]; optionsOm?: string[];
+  correctAnswer?: string; explanationEn?: string; explanationOm?: string;
+  subjectId?: string; gradeLevel?: number; verificationStatus?: string;
+  publicationStatus?: string; sourceLabel?: string;
+};
 const router = Router();
 
 function httpsUrl(value?: string): string | null {
@@ -47,6 +55,117 @@ function verifyInitData(initData: string, token: string): Record<string, unknown
   } catch { return null; }
 }
 
+function database() {
+  const app = getApps().length ? getApp() : getApp();
+  return getFirestore(app);
+}
+async function sendText(chatId: number, text: string, replyMarkup?: Record<string, unknown>) {
+  await api('sendMessage', {
+    chat_id: chatId, text: text.slice(0, 3900), disable_web_page_preview: true,
+    ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
+  });
+}
+function validQuestion(data: QuestionDoc): boolean {
+  const options = Array.isArray(data.optionsEn) ? data.optionsEn : [];
+  return data.verificationStatus === 'verified' && data.publicationStatus === 'published'
+    && Boolean(data.promptEn?.trim()) && options.length >= 2 && options.length <= 6
+    && Boolean(data.correctAnswer?.trim()) && Boolean(data.explanationEn?.trim())
+    && options.every((option) => typeof option === 'string' && option.trim().length > 0);
+}
+async function publishedQuestions(max = 30) {
+  const snapshot = await database().collection('questions')
+    .where('verificationStatus', '==', 'verified')
+    .limit(Math.max(max * 3, 60)).get();
+  return snapshot.docs
+    .map((doc) => ({ id: doc.id, data: doc.data() as QuestionDoc }))
+    .filter((item) => validQuestion(item.data)).slice(0, max);
+}
+function optionIndex(question: QuestionDoc): number {
+  const options = question.optionsEn || [];
+  const answer = (question.correctAnswer || '').trim().toLowerCase();
+  const direct = options.findIndex((option) => option.trim().toLowerCase() === answer);
+  if (direct >= 0) return direct;
+  const letter = answer.match(/^([a-f])(?:[.)]|$)/)?.[1];
+  if (letter) {
+    const index = letter.charCodeAt(0) - 97;
+    if (index >= 0 && index < options.length) return index;
+  }
+  return -1;
+}
+async function sendQuiz(chatId: number, item: { id: string; data: QuestionDoc }) {
+  const q = item.data;
+  const options = q.optionsEn || [];
+  const correct = optionIndex(q);
+  if (correct < 0) {
+    await sendText(chatId, 'Gaaffiin kun deebii isaa sirnaan hin qindeessine; admin akka sirreessuuf dhiifama.');
+    return;
+  }
+  const prompt = q.promptOm?.trim() ? `${q.promptOm}\n\n${q.promptEn}` : q.promptEn!;
+  await api('sendPoll', {
+    chat_id: chatId,
+    question: prompt.slice(0, 290),
+    options: options.map((value) => value.slice(0, 100)),
+    type: 'quiz',
+    correct_option_id: correct,
+    explanation: (q.explanationOm?.trim() ? `${q.explanationOm}\n\n${q.explanationEn}` : q.explanationEn!).slice(0, 190),
+    is_anonymous: false,
+  });
+}
+async function sendDailyQuiz(chatId: number) {
+  const items = await publishedQuestions(50);
+  if (!items.length) {
+    await sendText(chatId, 'Gaaffiin mirkanaa’ee maxxanfame ammaaf hin jiru. Admin qabiyyee haaraa yeroo maxxansu deebi’i.');
+    return;
+  }
+  const day = Math.floor(Date.now() / 86_400_000);
+  const item = items[day % items.length];
+  await sendText(chatId, '📝 Daily Quiz — gaaffii guyyaa har’aa. Deebii kee filadhu; ibsi sirrii poll keessatti ni mul’ata.');
+  await sendQuiz(chatId, item);
+}
+async function sendWeeklyChallenge(chatId: number) {
+  const items = await publishedQuestions(100);
+  if (!items.length) {
+    await sendText(chatId, 'Weekly Challenge qopheessuuf gaaffiin mirkanaa’e hin jiru.');
+    return;
+  }
+  const week = Math.floor(Date.now() / (7 * 86_400_000));
+  const start = week % items.length;
+  const selected = Array.from({ length: Math.min(5, items.length) }, (_, i) => items[(start + i) % items.length]);
+  await sendText(chatId, `🏆 Weekly Challenge\nGaaffilee ${selected.length}. Qabxii kee lakkaa’i; torban kana of madaali!`);
+  for (const item of selected) await sendQuiz(chatId, item);
+}
+async function sendNotes(chatId: number) {
+  const snapshot = await database().collection('resources')
+    .where('verified', '==', true).limit(40).get();
+  const rows = snapshot.docs.map((doc) => doc.data())
+    .filter((data) => data.downloadAllowed === true && typeof data.resourceUrl === 'string' && /^https:\/\//i.test(data.resourceUrl)).slice(0, 8);
+  if (!rows.length) {
+    await sendText(chatId, '📚 Study Notes: barreeffamni mirkanaa’e ammaaf hin jiru. Admin resources maxxansuu qaba.');
+    return;
+  }
+  const lines = rows.map((data, index) => {
+    const title = String(data.titleOm || data.titleEn || 'Study material').slice(0, 100);
+    const subject = String(data.subjectId || 'General').slice(0, 40);
+    return `${index + 1}. ${title} (${subject})\n${data.resourceUrl}`;
+  });
+  await sendText(chatId, `📚 Study Notes\n\n${lines.join('\n\n')}`);
+}
+async function sendLeaderboard(chatId: number) {
+  const snapshot = await database().collection('leaderboards')
+    .orderBy('points', 'desc').limit(10).get();
+  if (snapshot.empty) {
+    await sendText(chatId, '🥇 Leaderboard: qabxiin barattootaa ammaaf hin galmoofne.');
+    return;
+  }
+  const lines = snapshot.docs.map((doc, index) => {
+    const data = doc.data();
+    const name = typeof data.displayName === 'string' ? data.displayName.slice(0, 45) : 'Student';
+    const points = typeof data.points === 'number' ? Math.max(0, data.points) : 0;
+    return `${index + 1}. ${name} — ${points} XP`;
+  });
+  await sendText(chatId, `🥇 Top 10 Leaderboard\n\n${lines.join('\n')}\n\nQabxiin kun galmee platform irraa fudhatame.`);
+}
+
 router.get('/config', (_req: Request, res: Response) => {
   const username = (process.env.TELEGRAM_BOT_USERNAME || '').replace(/^@/, '').replace(/[^a-zA-Z0-9_]/g, '');
   res.setHeader('Cache-Control', 'public, max-age=300');
@@ -64,7 +183,6 @@ router.post('/mini-app/verify', (req: Request, res: Response) => {
   if (!token) { res.status(503).json({ error: 'Telegram Mini App verification is not configured.' }); return; }
   const user = verifyInitData(typeof req.body?.initData === 'string' ? req.body.initData : '', token);
   if (!user) { res.status(401).json({ error: 'Telegram Mini App data is invalid or expired.' }); return; }
-  // This verifies Telegram launch data only; it intentionally does not bypass Firebase sign-in.
   res.json({ verified: true, user });
 });
 
@@ -74,11 +192,11 @@ router.post('/webhook', async (req: Request, res: Response) => {
   if (!equalSecret(expected, supplied)) { res.status(401).json({ error: 'Unauthorized webhook request.' }); return; }
   const update = req.body as Update;
   const message = update.message;
-  const text = message?.text?.trim() || '';
+  const rawText = message?.text?.trim() || '';
   const chatId = message?.chat?.id;
-  if (!chatId || !text.startsWith('/')) { res.sendStatus(200); return; }
+  if (!chatId || !rawText.startsWith('/')) { res.sendStatus(200); return; }
 
-  const cmd = text.split(/\s+/, 1)[0].split('@')[0].toLowerCase();
+  const cmd = rawText.split(/\s+/, 1)[0].split('@')[0].toLowerCase();
   const firstName = (message?.from?.first_name || 'student').slice(0, 60);
   const username = (process.env.TELEGRAM_BOT_USERNAME || '').replace(/^@/, '');
   const botUrl = username ? `https://t.me/${username}` : null;
@@ -91,15 +209,43 @@ router.post('/webhook', async (req: Request, res: Response) => {
   if (channel) buttons.push([{ text: '📢 Official Channel', url: channel }]);
   if (group) buttons.push([{ text: '👥 Student Group', url: group }]);
 
-  const replies: Record<string, string> = {
-    '/start': `Akkam ${firstName}! Welcome to EthioEduPrep.\n\nUse the buttons below to open the learning platform, join official announcements, or meet other students.\n\nCommands: /app /channel /group /help`,
-    '/help': 'Welcome to EthioEduPrep. Try /app, /channel, or /group.',
-    '/app': miniApp ? 'Open the learning platform using the Mini App button below.' : 'The Mini App URL is not configured yet.',
-    '/channel': channel ? 'Join the official announcement channel using the button below.' : 'The official channel link is not configured yet.',
-    '/group': group ? 'Join the student community using the button below.' : 'The student group link is not configured yet.',
-  };
-  try { await api('sendMessage', { chat_id: chatId, text: replies[cmd] || 'Try /app, /channel, /group, or /help.', reply_markup: { inline_keyboard: buttons }, disable_web_page_preview: true }); }
-  catch (error) { console.error('Telegram bot reply failed:', error); }
+  try {
+    if (cmd === '/start' || cmd === '/help') {
+      await sendText(chatId,
+        `Akkam ${firstName}! Baga gara EthioEduPrep dhuftan.\n\n📝 /quiz — Daily Quiz\n📖 /answer ID — deebii fi ibsa gaaffii\n📚 /notes — Study Notes\n💡 /tips — Exam Tips\n🏆 /challenge — Weekly Challenge\n🥇 /leaderboard — Top 10\n\nGaaffileen quiz adminiin mirkanaa’an qofa.`,
+        { inline_keyboard: buttons });
+    } else if (cmd === '/quiz') {
+      await sendDailyQuiz(chatId);
+    } else if (cmd === '/challenge') {
+      await sendWeeklyChallenge(chatId);
+    } else if (cmd === '/notes') {
+      await sendNotes(chatId);
+    } else if (cmd === '/tips') {
+      await sendText(chatId, '💡 Exam Tips\n\n1. Gaaffii hunda of eeggannoodhaan dubbisi.\n2. Yeroo qormaataa qoodadhu; gaaffii tokko irratti yeroo hin fixin.\n3. Deebii filachuu dura filannoowwan hunda madaali.\n4. Gaaffilee dogoggorte irra deebi’ii baradhu.\n5. Hirriba gahaa fi boqonnaa qormaata dura argadhu.');
+    } else if (cmd === '/leaderboard') {
+      await sendLeaderboard(chatId);
+    } else if (cmd === '/answer') {
+      const id = rawText.split(/\s+/)[1]?.trim();
+      if (!id || !/^[a-zA-Z0-9_-]{1,128}$/.test(id)) {
+        await sendText(chatId, 'Fakkeenya: /answer question_id. ID gaaffii adminiin maxxanfame fayyadami.');
+      } else {
+        const snap = await database().collection('questions').doc(id).get();
+        const q = snap.exists ? snap.data() as QuestionDoc : undefined;
+        if (!q || !validQuestion(q)) await sendText(chatId, 'Gaaffiin kun hin argamne ykn hin mirkanoofne.');
+        else await sendText(chatId, `📖 Answer & Explanation\n\n${q.promptOm || q.promptEn}\n\nDeebii: ${q.correctAnswer}\n\nIbsa: ${q.explanationOm || q.explanationEn}\n\nSource: ${q.sourceLabel || 'Reviewed learning material'}`);
+      }
+    } else if (cmd === '/app' || cmd === '/channel' || cmd === '/group') {
+      const target = cmd === '/app' ? miniApp : cmd === '/channel' ? channel : group;
+      await sendText(chatId, target ? 'Linkii armaan gadii fayyadami.' : 'Linkiin kun environment keessatti hin qindaa’in.', {
+        inline_keyboard: target ? [[{ text: cmd === '/app' ? 'Open EthioEduPrep' : cmd === '/channel' ? 'Official Channel' : 'Student Group', url: target }]] : [],
+      });
+    } else {
+      await sendText(chatId, 'Command hin beekamne. /help ilaali.');
+    }
+  } catch (error) {
+    console.error('Telegram learning command failed:', error);
+    await sendText(chatId, 'Rakkoon yeroo gabaabaa uumame. Maaloo irra deebi’i.');
+  }
   res.sendStatus(200);
 });
 
