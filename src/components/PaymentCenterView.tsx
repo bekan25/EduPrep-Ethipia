@@ -224,7 +224,7 @@ export function PaymentCenterView({ profile }: { profile: UserProfile }) {
           )}
           <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
             <h3 className="font-semibold">Your payment history</h3>
-            {payments.length === 0 ? <p className="mt-2 text-sm text-[var(--text-muted)]">No payments submitted yet.</p> : payments.map(p => <div key={p.id} className="mt-3 flex flex-wrap justify-between gap-2 border-t border-[var(--border-subtle)] pt-3 text-sm"><span>{p.planName} · {p.amount} ETB · {p.methodName}</span><strong className={p.status === 'approved' ? 'text-emerald-600' : p.status === 'rejected' ? 'text-rose-600' : 'text-amber-600'}>{p.status === 'pending' && p.santimpayStatus ? p.santimpayStatus : p.status}</strong>{p.reviewNote && <p className="w-full text-xs text-[var(--text-muted)]">{p.reviewNote}</p>}</div>)}
+            {payments.length === 0 ? <p className="mt-2 text-sm text-[var(--text-muted)]">No payments submitted yet.</p> : payments.map(p => <div key={p.id} className="mt-3 flex flex-wrap justify-between gap-2 border-t border-[var(--border-subtle)] pt-3 text-sm"><span>{p.planName} · {p.amount} ETB · {p.methodName}</span><strong className={p.status === 'approved' ? 'text-emerald-600' : p.status === 'rejected' ? 'text-rose-600' : 'text-amber-600'}>{p.status}</strong>{p.reviewNote && <p className="w-full text-xs text-[var(--text-muted)]">{p.reviewNote}</p>}</div>)}
           </div>
         </div>
       )}
