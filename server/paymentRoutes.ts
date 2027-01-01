@@ -118,6 +118,7 @@ function sandboxConfig() {
 router.post('/santimpay/checkout', verifyFirebaseToken, async (req: AuthenticatedRequest, res) => {
   const uid = req.auth!.uid;
   if (!req.auth!.emailVerified) { res.status(403).json({ error: 'Verify your email before paying.' }); return; }
+  if (!checkRateLimit(`santimpay:${uid}`)) { res.status(429).json({ error: 'Please wait before starting another checkout.' }); return; }
   try {
     const { merchantId, appUrl } = sandboxConfig();
     const settingsSnap = await db.collection('paymentSettings').doc('default').get();
