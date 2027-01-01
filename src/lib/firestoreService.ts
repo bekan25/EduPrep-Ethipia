@@ -1026,13 +1026,15 @@ export async function bulkUploadQuestionsToFirestore(
       const batch = writeBatch(db);
       for (let j = 0; j < chunk.length; j += 1) {
         const item = chunk[j];
+        // Always create a fresh document. Reusing sharedContentId as the document
+        // ID turns a repeated upload into an update, which follows stricter rules
+        // and can reject an otherwise valid upload.
         const baseId = item.sharedContentId
-          ? `q-${item.sharedContentId.toLowerCase()}`
+          ? `q-${item.sharedContentId.toLowerCase()}-${Date.now()}-${i + j}`
           : `q-${item.subjectId}-${Date.now()}-${i + j}`;
         const id = sanitizeId(baseId);
         const docRef = doc(db, 'questions', id);
-        // Only write keys explicitly permitted by firestore.rules hasOnly(...)
-        batch.set(docRef, {
+        const questionRecord: Record<string, unknown> = {
           sharedContentId: item.sharedContentId.slice(0, 80),
           subjectId: item.subjectId.slice(0, 64),
           chapter: item.chapter.slice(0, 120),
@@ -1056,7 +1058,12 @@ export async function bulkUploadQuestionsToFirestore(
           authorId: actor.uid,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
-        });
+        };
+        if (item.gradeLevel !== undefined) questionRecord.gradeLevel = item.gradeLevel;
+        if (item.unitNumber !== undefined) questionRecord.unitNumber = item.unitNumber;
+        if (item.aiGenerated !== undefined) questionRecord.aiGenerated = item.aiGenerated;
+        if (item.reviewStatus !== undefined) questionRecord.reviewStatus = item.reviewStatus;
+        batch.set(docRef, questionRecord);
         uploadedIds.push(id);
       }
       await batch.commit();
