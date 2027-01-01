@@ -203,7 +203,7 @@ router.post('/santimpay/callback', async (req, res) => {
         throw new Error('PAYMENT_MISMATCH');
       }
       const finalStatuses = ['COMPLETED', 'FAILED', 'CANCELLED'];
-      if (finalStatuses.includes(payment.santimpayStatus) && !finalStatuses.includes(txn.Status)) {
+      if (finalStatuses.includes(payment.santimpayStatus)) {
         tx.create(callbackRef, { paymentId: paymentRef.id, status: txn.Status, ignored: true, receivedAt: FieldValue.serverTimestamp() });
         return;
       }
