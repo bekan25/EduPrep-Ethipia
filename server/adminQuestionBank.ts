@@ -1,0 +1,142 @@
+import crypto from 'node:crypto';
+import type { Express, Response } from 'express';
+import { cert, getApps, initializeApp } from 'firebase-admin/app';
+import { getFirestore } from 'firebase-admin/firestore';
+import { z } from 'zod';
+import { verifyFirebaseToken, type AuthenticatedRequest } from './authMiddleware.ts';
+import { firestoreDatabaseId, projectId } from './authMiddleware.ts';
+import { CURRICULUM_SUBJECT_CATALOG } from '../src/shared/curriculum.ts';
+
+const BOOTSTRAP_ADMIN_EMAIL = 'derejesolomon363@gmail.com';
+const questionSchema = z.object({
+  id: z.string().min(1).max(120).optional(),
+  subjectId: z.string().min(2).max(40),
+  chapter: z.string().min(1).max(120),
+  topic: z.string().min(1).max(160),
+  difficulty: z.enum(['easy', 'medium', 'hard']),
+  questionType: z.enum(['mcq', 'true_false', 'numerical']),
+  promptEn: z.string().min(8).max(1500),
+  promptOm: z.string().max(1500).optional(),
+  optionsEn: z.array(z.string().min(1).max(300)).length(4).optional(),
+  optionsOm: z.array(z.string().min(1).max(300)).length(4).optional(),
+  correctAnswer: z.string().min(1).max(200),
+  explanationEn: z.string().min(8).max(1500),
+  explanationOm: z.string().max(1500).optional(),
+}).superRefine((q, ctx) => {
+  if (q.questionType === 'mcq' && (!q.optionsEn || q.optionsEn.length !== 4)) {
+    ctx.addIssue({ code: 'custom', path: ['optionsEn'], message: 'MCQ requires four English options.' });
+  }
+  if (q.questionType === 'true_false' && !['True', 'False'].includes(q.correctAnswer)) {
+    ctx.addIssue({ code: 'custom', path: ['correctAnswer'], message: 'True/False answer must be True or False.' });
+  }
+});
+
+const importSchema = z.object({
+  batchId: z.string().min(4).max(80),
+  questions: z.array(questionSchema).min(1).max(50),
+});
+
+function getQuestionDb() {
+  const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+  if (!raw) throw new Error('QUESTION_FIREBASE_NOT_CONFIGURED');
+  const account = JSON.parse(raw) as { project_id?: string; client_email?: string; private_key?: string };
+  if (!account.client_email || !account.private_key) throw new Error('QUESTION_FIREBASE_CREDENTIAL_INVALID');
+  const appName = 'eduprep-admin-question-bank';
+  const existing = getApps().find((app) => app.name === appName);
+  const app = existing ?? initializeApp({
+    credential: cert({
+      projectId: account.project_id || projectId,
+      clientEmail: account.client_email,
+      privateKey: account.private_key.replace(/\\n/g, '\n'),
+    }),
+    projectId: account.project_id || projectId,
+  }, appName);
+  return getFirestore(app, firestoreDatabaseId);
+}
+
+async function requireQuestionAdmin(req: AuthenticatedRequest, res: Response) {
+  if (!req.auth?.uid || !req.auth.emailVerified) {
+    res.status(403).json({ error: 'A verified administrator account is required.' });
+    return false;
+  }
+  if (req.auth.email?.toLowerCase() === BOOTSTRAP_ADMIN_EMAIL) return true;
+  try {
+    const admin = await getQuestionDb().collection('admins').doc(req.auth.uid).get();
+    if (admin.exists) return true;
+  } catch (error) {
+    console.error('Question admin authorization lookup failed:', error);
+    res.status(503).json({ error: 'Admin authorization is temporarily unavailable.' });
+    return false;
+  }
+  res.status(403).json({ error: 'Only EduPrep administrators can import questions.' });
+  return false;
+}
+
+export function registerAdminQuestionBankRoutes(app: Express) {
+  app.post('/api/admin/question-bank/import-drafts', verifyFirebaseToken, async (req: AuthenticatedRequest, res: Response) => {
+    if (!(await requireQuestionAdmin(req, res))) return;
+    const parsed = importSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid question import payload.', details: parsed.error.issues.slice(0, 12) });
+      return;
+    }
+    const { batchId, questions } = parsed.data;
+    const allowedSubjects = new Set(CURRICULUM_SUBJECT_CATALOG.filter((s) =>
+      s.active && s.grades?.includes(10) && s.stream !== 'general',
+    ).map((s) => s.id));
+    const invalidSubject = questions.find((q) => !allowedSubjects.has(q.subjectId));
+    if (invalidSubject) {
+      res.status(400).json({ error: 'Question contains a subject not enabled for Grade 10.', subjectId: invalidSubject.subjectId });
+      return;
+    }
+    try {
+      const db = getQuestionDb();
+      const batch = db.batch();
+      const ids: string[] = [];
+      for (const [index, question] of questions.entries()) {
+        const id = question.id || `g10-ai-${batchId}-${String(index + 1).padStart(3, '0')}`;
+        if (!/^[a-zA-Z0-9_-]{3,120}$/.test(id)) {
+          res.status(400).json({ error: 'Question IDs may contain only letters, numbers, underscores, and hyphens.' });
+          return;
+        }
+        ids.push(id);
+        const ref = db.collection('questions').doc(id);
+        batch.set(ref, {
+          ...question,
+          id,
+          sharedContentId: id,
+          gradeLevel: 10,
+          approvedLanguages: question.promptOm ? ['en', 'om'] : ['en'],
+          sourceLabel: 'AI-generated practice question — requires teacher review; not an official past exam.',
+          aiGenerated: true,
+          reviewStatus: 'unreviewed',
+          verificationStatus: 'pending',
+          publicationStatus: 'draft',
+          authorId: req.auth!.uid,
+          importBatchId: batchId,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        }, { merge: false });
+      }
+      await batch.commit();
+      await db.collection('auditLogs').add({
+        actorUid: req.auth!.uid,
+        actorRole: 'admin',
+        action: 'IMPORT_AI_QUESTION_DRAFTS',
+        targetType: 'question_batch',
+        targetId: batchId,
+        summary: `Imported ${questions.length} Grade 10 AI-generated questions as draft/pending.`,
+        createdAt: new Date(),
+      });
+      res.status(201).json({ imported: ids.length, batchId, ids, verificationStatus: 'pending', publicationStatus: 'draft' });
+    } catch (error) {
+      console.error('Grade 10 draft question import failed:', error);
+      const code = error instanceof Error ? error.message : '';
+      if (code.startsWith('QUESTION_FIREBASE_')) {
+        res.status(503).json({ error: 'Question import storage is not configured. Check the Preview Firebase service-account secret.' });
+        return;
+      }
+      res.status(503).json({ error: 'Draft questions could not be saved to Firestore.' });
+    }
+  });
+}
