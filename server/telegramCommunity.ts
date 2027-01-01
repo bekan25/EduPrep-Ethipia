@@ -22,7 +22,11 @@ function getTelegramFirestore() {
   }, name);
   return getFirestore(app, firestoreDatabaseId);
 }
-const db = getTelegramFirestore();
+let db: ReturnType<typeof getFirestore> | undefined;
+function telegramDb() {
+  if (!db) db = getTelegramFirestore();
+  return db;
+}
 
 async function loadPublishedQuestionBank(grade: GradeLevel): Promise<QuestionItem[]> {
   const [natural, social] = await Promise.all([
@@ -160,7 +164,7 @@ async function publishQuiz(chatId: number): Promise<boolean> {
   });
 
   const weekKey = isoWeekKey();
-  await db.collection('telegramQuizPolls').doc(poll.id).set({
+  await telegramDb().collection('telegramQuizPolls').doc(poll.id).set({
     pollId: poll.id,
     chatId,
     questionId: question.id,
@@ -173,18 +177,18 @@ async function publishQuiz(chatId: number): Promise<boolean> {
 
 async function recordPollAnswer(answer: NonNullable<TelegramUpdate['poll_answer']>): Promise<void> {
   if (answer.user.is_bot) return;
-  const pollRef = db.collection('telegramQuizPolls').doc(answer.poll_id);
+  const pollRef = telegramDb().collection('telegramQuizPolls').doc(answer.poll_id);
   const pollSnapshot = await pollRef.get();
   if (!pollSnapshot.exists) return;
   const poll = pollSnapshot.data() as { weekKey: string; correctOptionIndex: number; chatId: number };
   if (!isConfiguredGroup(poll.chatId)) return;
 
   const userId = String(answer.user.id);
-  const responseRef = db.collection('telegramQuizResponses').doc(`${answer.poll_id}_${userId}`);
-  const scoreRef = db.collection('telegramWeeklyScores').doc(`${poll.weekKey}_${userId}`);
+  const responseRef = telegramDb().collection('telegramQuizResponses').doc(`${answer.poll_id}_${userId}`);
+  const scoreRef = telegramDb().collection('telegramWeeklyScores').doc(`${poll.weekKey}_${userId}`);
   const isCorrect = answer.option_ids.length === 1 && answer.option_ids[0] === poll.correctOptionIndex;
 
-  await db.runTransaction(async (transaction) => {
+  await telegramDb().runTransaction(async (transaction) => {
     const [responseSnapshot, scoreSnapshot] = await Promise.all([
       transaction.get(responseRef),
       transaction.get(scoreRef),
@@ -214,7 +218,7 @@ async function recordPollAnswer(answer: NonNullable<TelegramUpdate['poll_answer'
 
 async function sendLeaderboard(chatId: number): Promise<void> {
   const weekKey = isoWeekKey();
-  const snapshot = await db.collection('telegramWeeklyScores').where('weekKey', '==', weekKey).limit(500).get();
+  const snapshot = await telegramDb().collection('telegramWeeklyScores').where('weekKey', '==', weekKey).limit(500).get();
   const rows = snapshot.docs
     .map((doc) => doc.data() as { displayName?: string; points?: number; answeredCount?: number })
     .sort((a, b) => Number(b.points || 0) - Number(a.points || 0) || Number(b.answeredCount || 0) - Number(a.answeredCount || 0))
@@ -242,7 +246,7 @@ async function moderateMessage(message: TelegramMessage): Promise<boolean> {
   const spam = hasLink || window.count > 6;
   if (!spam || (window.warnedAt && now - window.warnedAt < 60_000)) return false;
   window.warnedAt = now;
-  await db.collection('telegramModerationEvents').add({
+  await telegramDb().collection('telegramModerationEvents').add({
     chatId: message.chat.id,
     messageId: message.message_id,
     userId: String(message.from.id),
@@ -292,8 +296,8 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
 }
 
 export async function handleTelegramUpdate(update: TelegramUpdate): Promise<void> {
-  const updateRef = db.collection('telegramUpdates').doc(String(update.update_id));
-  const shouldProcess = await db.runTransaction(async (transaction) => {
+  const updateRef = telegramDb().collection('telegramUpdates').doc(String(update.update_id));
+  const shouldProcess = await telegramDb().runTransaction(async (transaction) => {
     const snapshot = await transaction.get(updateRef);
     if (snapshot.exists && ['processing', 'processed'].includes(String(snapshot.data()?.status))) return false;
     transaction.set(updateRef, { status: 'processing', updatedAt: FieldValue.serverTimestamp() }, { merge: true });
