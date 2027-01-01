@@ -56,7 +56,7 @@ The endpoint calls Telegram's `setWebhook` API and configures the secret-token h
 
 ## 6. Test
 
-- Open the bot and send `/start`.
+- Open the bot and send `/start`.\n- Change language with `/language om`, `/language am`, or `/language en`; the preference is saved per Telegram user in Firestore.\n- Verify `/quiz`, `/challenge`, `/notes`, `/tips`, `/answer`, `/leaderboard`, and link commands in each language. Question and resource content uses the selected-language fields when available, with English fallback where a translation is missing.
 - Test `/app`, `/channel`, `/group`, and `/help`.
 - Open the Community page in EthioEduPrep and confirm the configured links appear.
 - Open the Mini App from the bot and confirm the launch verification status appears.
@@ -64,6 +64,6 @@ The endpoint calls Telegram's `setWebhook` API and configures the secret-token h
 
 ## Current scope and next step
 
-Included: bot commands and replies, webhook registration endpoint, secret-header validation, public Telegram links, Mini App SDK initialization, and server-side validation of signed/expiring Telegram `initData`.
+Included: bot commands and replies, persistent per-user language selection (Afaan Oromoo, Amharic, English), translated command messages, optional Amharic quiz fields, webhook registration endpoint, secret-header validation, public Telegram links, Mini App SDK initialization, and server-side validation of signed/expiring Telegram `initData`.
 
 Not included yet: automatic Telegram-to-Firebase account linking, admin broadcast composer, scheduled channel posts, moderation tools, or automatic group membership sync. These require explicit account-linking consent and additional admin workflows.

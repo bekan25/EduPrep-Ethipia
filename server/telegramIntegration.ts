@@ -5,14 +5,87 @@ import { getApp, getApps } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 
 type Button = { text: string; url: string } | { text: string; web_app: { url: string } };
-type Update = { message?: { text?: string; chat: { id: number }; from?: { first_name?: string } } };
+type Language = 'om' | 'am' | 'en';
+type Update = { message?: { text?: string; chat: { id: number }; from?: { id?: number; first_name?: string } } };
 type QuestionDoc = {
-  promptEn?: string; promptOm?: string; optionsEn?: string[]; optionsOm?: string[];
-  correctAnswer?: string; explanationEn?: string; explanationOm?: string;
+  promptEn?: string; promptOm?: string; promptAm?: string; optionsEn?: string[]; optionsOm?: string[]; optionsAm?: string[];
+  correctAnswer?: string; explanationEn?: string; explanationOm?: string; explanationAm?: string;
   subjectId?: string; gradeLevel?: number; verificationStatus?: string;
   publicationStatus?: string; sourceLabel?: string;
 };
 const router = Router();
+
+const BOT_TEXT: Record<Language, Record<string, string>> = {
+  om: {
+    welcome: 'Baga nagaan dhuftan', help: 'Command hin beekamne. /help ilaali.',
+    quiz: '📝 Daily Quiz — gaaffii guyyaa har’aa. Deebii kee filadhu; ibsi sirrii poll keessatti ni mul’ata.',
+    noQuestions: 'Gaaffiin mirkanaa’ee maxxanfame ammaaf hin jiru. Admin qabiyyee haaraa yeroo maxxansu deebi’i.',
+    challenge: '🏆 Weekly Challenge', noChallenge: 'Weekly Challenge qopheessuuf gaaffiin mirkanaa’e hin jiru.',
+    notes: '📚 Study Notes', noNotes: '📚 Study Notes: barreeffamni mirkanaa’e ammaaf hin jiru. Admin resources maxxansuu qaba.',
+    tips: '💡 Exam Tips', leaderboard: '🥇 Top 10 Leaderboard', noLeaderboard: '🥇 Leaderboard: qabxiin barattootaa ammaaf hin galmoofne.',
+    answerUsage: 'Fakkeenya: /answer question_id. ID gaaffii maxxanfame fayyadami.',
+    answerMissing: 'Gaaffiin kun hin argamne ykn hin mirkanoofne.',
+    answerTitle: '📖 Answer & Explanation', correct: 'Deebii', explanation: 'Ibsa', source: 'Madda',
+    languagePrompt: 'Afaan filadhu: /language om, /language am, ykn /language en.',
+    languageSaved: 'Afaan kee Afaan Oromoo ta’eera.', languageSavedAm: 'ቋንቋዎ ወደ አማርኛ ተቀይሯል።',
+    languageSavedEn: 'Your language is now English.', languageInvalid: 'Afaan sirrii filadhu: om, am, ykn en.',
+    appLink: 'Open EthioEduPrep', channel: 'Official Channel', group: 'Student Group',
+    linkUse: 'Linkii armaan gadii fayyadami.', linkMissing: 'Linkiin kun environment keessatti hin qindaa’in.',
+    error: 'Rakkoon yeroo gabaabaa uumame. Maaloo irra deebi’i.',
+  },
+  am: {
+    welcome: 'ወደ EthioEduPrep እንኳን በደህና መጡ', help: 'ያልታወቀ ትዕዛዝ ነው። /help ይመልከቱ።',
+    quiz: '📝 የዛሬ ጥያቄ — መልስዎን ይምረጡ፤ ትክክለኛው መልስ በpoll ውስጥ ይታያል።',
+    noQuestions: 'በአሁኑ ጊዜ የተረጋገጡ እና የታተሙ ጥያቄዎች የሉም።',
+    challenge: '🏆 ሳምንታዊ ፈተና', noChallenge: 'ለሳምንታዊ ፈተና የተረጋገጡ ጥያቄዎች የሉም።',
+    notes: '📚 የጥናት ማስታወሻዎች', noNotes: '📚 የተረጋገጡ የጥናት ማስታወሻዎች እስካሁን የሉም።',
+    tips: '💡 የፈተና ምክሮች', leaderboard: '🥇 ከፍተኛ 10 ደረጃዎች',
+    noLeaderboard: '🥇 የተማሪዎች ነጥብ ገና አልተመዘገበም።',
+    answerUsage: 'ምሳሌ፦ /answer question_id ይጠቀሙ።',
+    answerMissing: 'ይህ ጥያቄ አልተገኘም ወይም አልተረጋገጠም።',
+    answerTitle: '📖 መልስ እና ማብራሪያ', correct: 'መልስ', explanation: 'ማብራሪያ', source: 'ምንጭ',
+    languagePrompt: 'ቋንቋ ይምረጡ፦ /language om፣ /language am ወይም /language en።',
+    languageSaved: 'ቋንቋዎ ወደ አፋን ኦሮሞ ተቀይሯል።', languageSavedAm: 'ቋንቋዎ ወደ አማርኛ ተቀይሯል።',
+    languageSavedEn: 'Your language is now English.', languageInvalid: 'እባክዎ om፣ am ወይም en ይምረጡ።',
+    appLink: 'EthioEduPrep ክፈት', channel: 'ይፋዊ ቻናል', group: 'የተማሪዎች ቡድን',
+    linkUse: 'ከታች ያለውን ሊንክ ይጠቀሙ።', linkMissing: 'ይህ ሊንክ አልተዋቀረም።',
+    error: 'ጊዜያዊ ችግር ተፈጥሯል። እባክዎ እንደገና ይሞክሩ።',
+  },
+  en: {
+    welcome: 'Welcome to EthioEduPrep', help: 'Unknown command. See /help.',
+    quiz: '📝 Daily Quiz — answer today’s question and review the explanation in the poll.',
+    noQuestions: 'No verified and published questions are available yet.',
+    challenge: '🏆 Weekly Challenge', noChallenge: 'No verified questions are available for the weekly challenge.',
+    notes: '📚 Study Notes', noNotes: 'No verified study notes are available yet.',
+    tips: '💡 Exam Tips', leaderboard: '🥇 Top 10 Leaderboard',
+    noLeaderboard: 'No student points have been recorded yet.',
+    answerUsage: 'Example: /answer question_id. Use an ID of a published question.',
+    answerMissing: 'This question was not found or is not verified.',
+    answerTitle: '📖 Answer & Explanation', correct: 'Answer', explanation: 'Explanation', source: 'Source',
+    languagePrompt: 'Choose a language: /language om, /language am, or /language en.',
+    languageSaved: 'Your language is now Afaan Oromoo.', languageSavedAm: 'Your language is now Amharic.',
+    languageSavedEn: 'Your language is now English.', languageInvalid: 'Choose om, am, or en.',
+    appLink: 'Open EthioEduPrep', channel: 'Official Channel', group: 'Student Group',
+    linkUse: 'Use the link below.', linkMissing: 'This link is not configured.',
+    error: 'A temporary error occurred. Please try again.',
+  },
+};
+
+async function getLanguage(senderId?: number): Promise<Language> {
+  if (!senderId || !Number.isSafeInteger(senderId)) return 'om';
+  try {
+    const snap = await database().collection('telegramPreferences').doc(String(senderId)).get();
+    const value = snap.data()?.language;
+    return value === 'am' || value === 'en' || value === 'om' ? value : 'om';
+  } catch { return 'om'; }
+}
+async function saveLanguage(senderId: number | undefined, language: Language): Promise<void> {
+  if (!senderId || !Number.isSafeInteger(senderId)) throw new Error('Telegram sender ID is unavailable.');
+  await database().collection('telegramPreferences').doc(String(senderId)).set({
+    language, updatedAt: new Date().toISOString(),
+  }, { merge: true });
+}
+
 
 function httpsUrl(value?: string): string | null {
   if (!value) return null;
@@ -92,69 +165,69 @@ function optionIndex(question: QuestionDoc): number {
   }
   return -1;
 }
-async function sendQuiz(chatId: number, item: { id: string; data: QuestionDoc }) {
+async function sendQuiz(chatId: number, item: { id: string; data: QuestionDoc }, language: Language) {
   const q = item.data;
-  const options = q.optionsEn || [];
+  const options = language === 'am' && q.optionsAm?.length ? q.optionsAm : language === 'om' && q.optionsOm?.length ? q.optionsOm : q.optionsEn || [];
   const correct = optionIndex(q);
   if (correct < 0) {
     await sendText(chatId, 'Gaaffiin kun deebii isaa sirnaan hin qindeessine; admin akka sirreessuuf dhiifama.');
     return;
   }
-  const prompt = q.promptOm?.trim() ? `${q.promptOm}\n\n${q.promptEn}` : q.promptEn!;
+  const prompt = language === 'am' && q.promptAm?.trim() ? q.promptAm : language === 'om' && q.promptOm?.trim() ? q.promptOm : q.promptEn!;
   await api('sendPoll', {
     chat_id: chatId,
     question: prompt.slice(0, 290),
     options: options.map((value) => value.slice(0, 100)),
     type: 'quiz',
     correct_option_id: correct,
-    explanation: (q.explanationOm?.trim() ? `${q.explanationOm}\n\n${q.explanationEn}` : q.explanationEn!).slice(0, 190),
+    explanation: (language === 'am' && q.explanationAm?.trim() ? q.explanationAm : language === 'om' && q.explanationOm?.trim() ? q.explanationOm : q.explanationEn!).slice(0, 190),
     is_anonymous: false,
   });
 }
-async function sendDailyQuiz(chatId: number) {
+async function sendDailyQuiz(chatId: number, language: Language) {
   const items = await publishedQuestions(50);
   if (!items.length) {
-    await sendText(chatId, 'Gaaffiin mirkanaa’ee maxxanfame ammaaf hin jiru. Admin qabiyyee haaraa yeroo maxxansu deebi’i.');
+    await sendText(chatId, BOT_TEXT[language].noQuestions);
     return;
   }
   const day = Math.floor(Date.now() / 86_400_000);
   const item = items[day % items.length];
-  await sendText(chatId, '📝 Daily Quiz — gaaffii guyyaa har’aa. Deebii kee filadhu; ibsi sirrii poll keessatti ni mul’ata.');
-  await sendQuiz(chatId, item);
+  await sendText(chatId, BOT_TEXT[language].quiz);
+  await sendQuiz(chatId, item, language);
 }
-async function sendWeeklyChallenge(chatId: number) {
+async function sendWeeklyChallenge(chatId: number, language: Language) {
   const items = await publishedQuestions(100);
   if (!items.length) {
-    await sendText(chatId, 'Weekly Challenge qopheessuuf gaaffiin mirkanaa’e hin jiru.');
+    await sendText(chatId, BOT_TEXT[language].noChallenge);
     return;
   }
   const week = Math.floor(Date.now() / (7 * 86_400_000));
   const start = week % items.length;
   const selected = Array.from({ length: Math.min(5, items.length) }, (_, i) => items[(start + i) % items.length]);
-  await sendText(chatId, `🏆 Weekly Challenge\nGaaffilee ${selected.length}. Qabxii kee lakkaa’i; torban kana of madaali!`);
-  for (const item of selected) await sendQuiz(chatId, item);
+  await sendText(chatId, `${BOT_TEXT[language].challenge}\nQuestions: ${selected.length}. Track your score this week!`);
+  for (const item of selected) await sendQuiz(chatId, item, language);
 }
-async function sendNotes(chatId: number) {
+async function sendNotes(chatId: number, language: Language) {
   const snapshot = await database().collection('resources')
     .where('verified', '==', true).limit(40).get();
   const rows = snapshot.docs.map((doc) => doc.data())
     .filter((data) => data.downloadAllowed === true && typeof data.resourceUrl === 'string' && /^https:\/\//i.test(data.resourceUrl)).slice(0, 8);
   if (!rows.length) {
-    await sendText(chatId, '📚 Study Notes: barreeffamni mirkanaa’e ammaaf hin jiru. Admin resources maxxansuu qaba.');
+    await sendText(chatId, BOT_TEXT[language].noNotes);
     return;
   }
   const lines = rows.map((data, index) => {
-    const title = String(data.titleOm || data.titleEn || 'Study material').slice(0, 100);
+    const title = String((language === 'am' ? data.titleAm : language === 'en' ? data.titleEn : data.titleOm) || data.titleEn || data.titleOm || 'Study material').slice(0, 100);
     const subject = String(data.subjectId || 'General').slice(0, 40);
     return `${index + 1}. ${title} (${subject})\n${data.resourceUrl}`;
   });
-  await sendText(chatId, `📚 Study Notes\n\n${lines.join('\n\n')}`);
+  await sendText(chatId, `${BOT_TEXT[language].notes}\n\n${lines.join('\n\n')}`);
 }
-async function sendLeaderboard(chatId: number) {
+async function sendLeaderboard(chatId: number, language: Language) {
   const snapshot = await database().collection('leaderboards')
     .orderBy('points', 'desc').limit(10).get();
   if (snapshot.empty) {
-    await sendText(chatId, '🥇 Leaderboard: qabxiin barattootaa ammaaf hin galmoofne.');
+    await sendText(chatId, BOT_TEXT[language].noLeaderboard);
     return;
   }
   const lines = snapshot.docs.map((doc, index) => {
@@ -163,7 +236,7 @@ async function sendLeaderboard(chatId: number) {
     const points = typeof data.points === 'number' ? Math.max(0, data.points) : 0;
     return `${index + 1}. ${name} — ${points} XP`;
   });
-  await sendText(chatId, `🥇 Top 10 Leaderboard\n\n${lines.join('\n')}\n\nQabxiin kun galmee platform irraa fudhatame.`);
+  await sendText(chatId, `${BOT_TEXT[language].leaderboard}\n\n${lines.join('\n')}\n\nPoints are from platform records.`);
 }
 
 router.get('/config', (_req: Request, res: Response) => {
@@ -198,6 +271,8 @@ router.post('/webhook', async (req: Request, res: Response) => {
 
   const cmd = rawText.split(/\s+/, 1)[0].split('@')[0].toLowerCase();
   const firstName = (message?.from?.first_name || 'student').slice(0, 60);
+  const language = await getLanguage(message?.from?.id);
+  const t = BOT_TEXT[language];
   const username = (process.env.TELEGRAM_BOT_USERNAME || '').replace(/^@/, '');
   const botUrl = username ? `https://t.me/${username}` : null;
   const channel = httpsUrl(process.env.TELEGRAM_CHANNEL_URL);
@@ -210,41 +285,49 @@ router.post('/webhook', async (req: Request, res: Response) => {
   if (group) buttons.push([{ text: '👥 Student Group', url: group }]);
 
   try {
-    if (cmd === '/start' || cmd === '/help') {
+    if (cmd === '/language' || cmd === '/lang') {
+      const requested = rawText.split(/\s+/)[1]?.toLowerCase();
+      if (requested !== 'om' && requested !== 'am' && requested !== 'en') {
+        await sendText(chatId, t.languagePrompt);
+      } else {
+        await saveLanguage(message?.from?.id, requested);
+        await sendText(chatId, BOT_TEXT[requested].languageSaved);
+      }
+    } else if (cmd === '/start' || cmd === '/help') {
       await sendText(chatId,
-        `Akkam ${firstName}! Baga gara EthioEduPrep dhuftan.\n\n📝 /quiz — Daily Quiz\n📖 /answer ID — deebii fi ibsa gaaffii\n📚 /notes — Study Notes\n💡 /tips — Exam Tips\n🏆 /challenge — Weekly Challenge\n🥇 /leaderboard — Top 10\n\nGaaffileen quiz adminiin mirkanaa’an qofa.`,
+        `${t.welcome}, ${firstName}!\n\n📝 /quiz — Daily Quiz\n📖 /answer ID — Answer & explanation\n📚 /notes — Study Notes\n💡 /tips — Exam Tips\n🏆 /challenge — Weekly Challenge\n🥇 /leaderboard — Top 10\n🌐 /language om|am|en — Change language\n\nOnly admin-verified questions are used.`,
         { inline_keyboard: buttons });
     } else if (cmd === '/quiz') {
-      await sendDailyQuiz(chatId);
+      await sendDailyQuiz(chatId, language);
     } else if (cmd === '/challenge') {
-      await sendWeeklyChallenge(chatId);
+      await sendWeeklyChallenge(chatId, language);
     } else if (cmd === '/notes') {
-      await sendNotes(chatId);
+      await sendNotes(chatId, language);
     } else if (cmd === '/tips') {
-      await sendText(chatId, '💡 Exam Tips\n\n1. Gaaffii hunda of eeggannoodhaan dubbisi.\n2. Yeroo qormaataa qoodadhu; gaaffii tokko irratti yeroo hin fixin.\n3. Deebii filachuu dura filannoowwan hunda madaali.\n4. Gaaffilee dogoggorte irra deebi’ii baradhu.\n5. Hirriba gahaa fi boqonnaa qormaata dura argadhu.');
+      await sendText(chatId, `${t.tips}\n\n1. Read each question carefully.\n2. Manage your exam time.\n3. Compare all options before answering.\n4. Review questions you missed.\n5. Get enough rest before the exam.`);
     } else if (cmd === '/leaderboard') {
-      await sendLeaderboard(chatId);
+      await sendLeaderboard(chatId, language);
     } else if (cmd === '/answer') {
       const id = rawText.split(/\s+/)[1]?.trim();
       if (!id || !/^[a-zA-Z0-9_-]{1,128}$/.test(id)) {
-        await sendText(chatId, 'Fakkeenya: /answer question_id. ID gaaffii adminiin maxxanfame fayyadami.');
+        await sendText(chatId, t.answerUsage);
       } else {
         const snap = await database().collection('questions').doc(id).get();
         const q = snap.exists ? snap.data() as QuestionDoc : undefined;
-        if (!q || !validQuestion(q)) await sendText(chatId, 'Gaaffiin kun hin argamne ykn hin mirkanoofne.');
-        else await sendText(chatId, `📖 Answer & Explanation\n\n${q.promptOm || q.promptEn}\n\nDeebii: ${q.correctAnswer}\n\nIbsa: ${q.explanationOm || q.explanationEn}\n\nSource: ${q.sourceLabel || 'Reviewed learning material'}`);
+        if (!q || !validQuestion(q)) await sendText(chatId, t.answerMissing);
+        else await sendText(chatId, `${t.answerTitle}\n\n${language === 'en' ? q.promptEn : q.promptOm || q.promptEn}\n\n${t.correct}: ${q.correctAnswer}\n\n${t.explanation}: ${language === 'en' ? q.explanationEn : q.explanationOm || q.explanationEn}\n\n${t.source}: ${q.sourceLabel || 'Reviewed learning material'}`);
       }
     } else if (cmd === '/app' || cmd === '/channel' || cmd === '/group') {
       const target = cmd === '/app' ? miniApp : cmd === '/channel' ? channel : group;
-      await sendText(chatId, target ? 'Linkii armaan gadii fayyadami.' : 'Linkiin kun environment keessatti hin qindaa’in.', {
+      await sendText(chatId, target ? t.linkUse : t.linkMissing, {
         inline_keyboard: target ? [[{ text: cmd === '/app' ? 'Open EthioEduPrep' : cmd === '/channel' ? 'Official Channel' : 'Student Group', url: target }]] : [],
       });
     } else {
-      await sendText(chatId, 'Command hin beekamne. /help ilaali.');
+      await sendText(chatId, t.help);
     }
   } catch (error) {
     console.error('Telegram learning command failed:', error);
-    await sendText(chatId, 'Rakkoon yeroo gabaabaa uumame. Maaloo irra deebi’i.');
+    await sendText(chatId, t.error);
   }
   res.sendStatus(200);
 });
