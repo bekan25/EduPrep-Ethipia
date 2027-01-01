@@ -12,7 +12,7 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore';
-import type { User } from 'firebase/auth';
+import { getIdTokenResult, type User } from 'firebase/auth';
 import {
   CORE_SUBJECTS,
   CURRICULUM_SUBJECT_CATALOG,
@@ -75,7 +75,13 @@ export async function ensureUserProfile(
 ): Promise<UserProfile> {
   const path = `users/${user.uid}`;
   try {
-    if (!user.emailVerified) {
+    const tokenResult = await getIdTokenResult(user);
+    const telegramId = tokenResult.claims.telegramId;
+    const isVerifiedTelegramUser =
+      tokenResult.claims.telegram === true &&
+      typeof telegramId === 'string' &&
+      user.uid === `tg_${telegramId}`;
+    if (!user.emailVerified && !isVerifiedTelegramUser) {
       throw new Error('Your Google account email must be verified before creating or loading a profile.');
     }
     const ref = doc(db, 'users', user.uid);
@@ -101,7 +107,13 @@ export async function ensureUserProfile(
     const role: UserRole = isBootstrapAdmin(user.email) ? 'admin' : 'student';
     const profile: UserProfile = {
       uid: user.uid,
-      displayName: (user.displayName || user.email?.split('@')[0] || 'Student').slice(0, 120),
+      displayName: (
+        user.displayName ||
+        (typeof tokenResult.claims.telegramFirstName === 'string' ? tokenResult.claims.telegramFirstName : '') ||
+        (typeof tokenResult.claims.telegramUsername === 'string' ? tokenResult.claims.telegramUsername : '') ||
+        user.email?.split('@')[0] ||
+        'Student'
+      ).slice(0, 120),
       email: (user.email || '').slice(0, 200),
       role,
       preferredLanguage,
