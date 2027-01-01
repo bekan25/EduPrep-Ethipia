@@ -9,6 +9,7 @@ import {
   Upload,
 } from 'lucide-react';
 import type { TranslationStrings } from '../i18n/translations.ts';
+import { auth } from '../lib/firebase.ts';
 import { AdminStudyMaterialsPanel } from './AdminStudyMaterialsPanel.tsx';
 import { Grade10QuestionReviewPanel } from './Grade10QuestionReviewPanel.tsx';
 import {
@@ -372,11 +373,24 @@ export function AdminConsoleView({
     setNotice(null);
     setErrorNotice(null);
     try {
-      const res = await bulkUploadQuestionsToFirestore(profile, parsedPack.valid);
+      const user = auth.currentUser;
+      if (!user) throw new Error('Please sign in again before uploading.');
+      const idToken = await user.getIdToken();
+      const response = await fetch('/api/admin/question-bank/import-pack', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({ questions: parsedPack.valid }),
+        cache: 'no-store',
+      });
+      const result = await response.json() as { imported?: number; error?: string };
+      if (!response.ok) throw new Error(result.error || 'The server could not save this question pack.');
       await onDataRefreshed();
       await loadAdminData();
       setNotice(
-        `Uploaded ${res.uploadedCount} question(s) directly to Firebase Firestore. They are now live in the Question Bank and CBT exams.`,
+        `Uploaded ${result.imported ?? parsedPack.valid.length} question(s) securely through the admin API to Firestore. Admin-approved items are published.`,
       );
       setJsonText('');
     } catch (err) {
@@ -401,7 +415,7 @@ export function AdminConsoleView({
             {t.admin.title}
           </h1>
           <p className="mt-1 text-sm text-slate-600 dark:text-[#94A3B8]">
-            Manage curriculum packs, upload JSON question banks directly to Firebase, and review system logs.
+            Manage curriculum packs, securely upload JSON question banks to Firestore, and review system logs.
           </p>
         </div>
 
@@ -457,10 +471,10 @@ export function AdminConsoleView({
               <div>
                 <h2 className="flex items-center gap-2 text-base font-semibold text-slate-950 dark:text-[#F8FAFC]">
                   <FileJson className="h-5 w-5 text-[#10B981]" aria-hidden="true" />
-                  <span>JSON Question Pack Uploader (Firebase Firestore)</span>
+                  <span>JSON Question Pack Uploader (Secure Firestore API)</span>
                 </h2>
                 <p className="mt-1 text-xs text-slate-600 dark:text-[#94A3B8]">
-                  Paste a JSON array of questions (or upload a <code className="font-mono">.json</code> file) to validate and push trilingual OM / AM / EN question packs straight into your Firestore <code className="font-mono">questions</code> collection.
+                  Paste a JSON array of questions (or upload a <code className="font-mono">.json</code> file) to validate and send validated trilingual OM / AM / EN question packs securely to Firestore <code className="font-mono">questions</code> collection.
                 <p className="mt-2 text-xs leading-5 text-cyan-700 dark:text-cyan-300">
                   For the Grade 9–12 Exam Coach, include <code className="font-mono">"gradeLevel": 9</code>, <code className="font-mono">10</code>, <code className="font-mono">11</code>, or <code className="font-mono">12</code> on every question. Items without this tag remain usable in the Question Bank but are excluded from grade-specific diagnostic coverage.
                 </p>
