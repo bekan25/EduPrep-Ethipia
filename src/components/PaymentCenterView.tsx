@@ -7,7 +7,7 @@ type Plan = { id: string; name: string; amount: number; durationDays: number };
 type Method = { id: string; name: string; accountName: string; accountNumber: string; instructions: string; enabled: boolean };
 type Settings = { enabled: boolean; currency: string; plans: Plan[]; paymentMethods: Method[] };
 type Payment = {
-  id: string; userId: string; email: string; provider?: string; planName: string; amount: number;
+  id: string; userId: string; email: string; planName: string; amount: number;
   currency: string; methodName: string; transactionId: string; receiptPath: string;
   status: 'pending' | 'approved' | 'rejected'; reviewNote?: string;
 };
