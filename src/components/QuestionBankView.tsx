@@ -372,11 +372,11 @@ export function QuestionBankView({
                           ) : (
                             <>
                               <XCircle className="h-4 w-4" aria-hidden="true" />
-                              <span>Not quite. Correct answer: {q.correctAnswer}</span>
+                              <span>Not quite. Correct answer: {revealedAnswers[q.id]?.correctAnswer}</span>
                             </>
                           )
                         ) : (
-                          <span>Answer: {q.correctAnswer}</span>
+                          <span>Answer: {revealedAnswers[q.id]?.correctAnswer}</span>
                         )}
                       </p>
                       {picked && (
@@ -455,7 +455,7 @@ export function QuestionBankView({
                     variant="ghost"
                     onClick={() =>
                       onAskTutor(
-                        `Please explain this question step by step and show why ${q.correctAnswer} is correct.`,
+                        `Please explain this question step by step and show why ${revealedAnswers[q.id]?.correctAnswer || 'the correct answer'} is correct.`,
                         `${q.promptEn} Options: ${(q.optionsEn || []).join(', ')}`,
                         subj?.titleEn || q.subjectId,
                       )
