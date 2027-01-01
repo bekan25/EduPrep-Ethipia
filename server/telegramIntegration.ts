@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { Buffer } from 'node:buffer';
 import { Router, type Request, type Response } from 'express';
 import { getApp, getApps } from 'firebase-admin/app';
-import { getFirestore, FieldPath } from 'firebase-admin/firestore';
+import { getFirestore } from 'firebase-admin/firestore';
 
 type Button = { text: string; url: string } | { text: string; web_app: { url: string } };
 type Update = { message?: { text?: string; chat: { id: number }; from?: { first_name?: string } } };
@@ -75,11 +75,10 @@ function validQuestion(data: QuestionDoc): boolean {
 async function publishedQuestions(max = 30) {
   const snapshot = await database().collection('questions')
     .where('verificationStatus', '==', 'verified')
-    .where('publicationStatus', '==', 'published')
-    .limit(max).get();
+    .limit(Math.max(max * 3, 60)).get();
   return snapshot.docs
     .map((doc) => ({ id: doc.id, data: doc.data() as QuestionDoc }))
-    .filter((item) => validQuestion(item.data));
+    .filter((item) => validQuestion(item.data)).slice(0, max);
 }
 function optionIndex(question: QuestionDoc): number {
   const options = question.optionsEn || [];
@@ -137,9 +136,9 @@ async function sendWeeklyChallenge(chatId: number) {
 }
 async function sendNotes(chatId: number) {
   const snapshot = await database().collection('resources')
-    .where('verified', '==', true).where('downloadAllowed', '==', true).limit(8).get();
+    .where('verified', '==', true).limit(40).get();
   const rows = snapshot.docs.map((doc) => doc.data())
-    .filter((data) => typeof data.resourceUrl === 'string' && /^https:\/\//i.test(data.resourceUrl));
+    .filter((data) => data.downloadAllowed === true && typeof data.resourceUrl === 'string' && /^https:\/\//i.test(data.resourceUrl)).slice(0, 8);
   if (!rows.length) {
     await sendText(chatId, '📚 Study Notes: barreeffamni mirkanaa’e ammaaf hin jiru. Admin resources maxxansuu qaba.');
     return;
