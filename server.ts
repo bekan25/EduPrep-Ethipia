@@ -18,7 +18,7 @@ import {
 import { loadPublishedExamQuestions, loadPublishedQuestionBank, loadPublishedQuestionById } from './server/questionRepository.ts';
 import { loadUserTopicEvidence } from './server/adaptiveRepository.ts';
 import { buildAdaptiveStudyPlan, calculateTopicMastery, estimateReadiness } from './src/shared/adaptiveLearning.ts';
-import { EXAM_CATALOG, SAMPLE_QUESTIONS } from './src/shared/curriculum.ts';
+import { EXAM_CATALOG } from './src/shared/curriculum.ts';
 import type {
   ExamResultPayload,
   GradedQuestionReview,
@@ -410,9 +410,54 @@ app.post('/api/exams/start', verifyFirebaseToken, async (req: AuthenticatedReque
   res.json(serializePublicSession(session));
 });
 
+const offlinePackSchema = z.object({
+  examId: z.string().min(1).max(120),
+  gradeLevel: z.coerce.number().int().refine((value) => [9, 10, 11, 12].includes(value)),
+  stream: z.enum(['natural', 'social']),
+});
+
+app.get('/api/exams/offline-pack', verifyFirebaseToken, async (req: AuthenticatedRequest, res: Response) => {
+  const uid = req.auth!.uid;
+  if (!checkRateLimit(`offline-pack:${uid}`, 10, 60_000)) {
+    res.status(429).json({ error: 'Too many offline-pack requests. Please wait.' });
+    return;
+  }
+  const parsed = offlinePackSchema.safeParse(req.query);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid offline-pack request.' });
+    return;
+  }
+  const { examId, gradeLevel, stream } = parsed.data;
+  const catalogItem = EXAM_CATALOG.find((item) => item.id === examId);
+  if (!catalogItem || (catalogItem.stream !== 'common' && catalogItem.stream !== stream)) {
+    res.status(404).json({ error: 'Examination not found for the selected stream.' });
+    return;
+  }
+  try {
+    const questions = await loadPublishedExamQuestions({
+      examId,
+      gradeLevel: gradeLevel as 9 | 10 | 11 | 12,
+      stream,
+      subjectId: catalogItem.subjectId,
+      questionCount: catalogItem.questionCount,
+    });
+    if (questions.length === 0) {
+      res.status(409).json({ error: 'No approved questions are available to download for this examination.' });
+      return;
+    }
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json({ questions: questions.map(toPublicQuestion) });
+  } catch (error) {
+    console.error('Offline examination pack load failed:', error);
+    res.status(503).json({ error: 'The offline examination pack is temporarily unavailable.' });
+  }
+});
+
 const microQuizSchema = z.object({
   subjectId: z.string().max(80).optional(),
   topic: z.string().max(160).optional(),
+  gradeLevel: z.union([z.literal(9), z.literal(10), z.literal(11), z.literal(12)]).default(12),
+  stream: z.enum(['natural', 'social']).default('natural'),
   language: z.enum(['om', 'am', 'en']).default('en'),
 });
 
@@ -429,34 +474,46 @@ app.post('/api/exams/micro-quiz', verifyFirebaseToken, async (req: Authenticated
     return;
   }
 
-  const { subjectId, topic, language } = parsed.data;
+  const { subjectId, topic, gradeLevel, stream, language } = parsed.data;
   const topicTerm = (topic || '').trim().toLowerCase();
 
-  // Prioritize exact topic matches, then subject matches, then pad up to 5 items
+  let publishedQuestions: QuestionItem[];
+  try {
+    publishedQuestions = await loadPublishedExamQuestions({
+      examId: 'micro-quiz-10m',
+      gradeLevel,
+      stream,
+      subjectId: subjectId && subjectId !== 'all' ? subjectId : undefined,
+      questionCount: 500,
+    });
+  } catch (error) {
+    console.error('Micro-quiz question load failed:', error);
+    res.status(503).json({ error: 'The verified question bank is temporarily unavailable.' });
+    return;
+  }
+
   const topicMatches = topicTerm
-    ? SAMPLE_QUESTIONS.filter(
-        (q) =>
-          q.topic.toLowerCase().includes(topicTerm) ||
-          q.chapter.toLowerCase().includes(topicTerm),
+    ? publishedQuestions.filter(
+        (question) =>
+          question.topic.toLowerCase().includes(topicTerm) ||
+          question.chapter.toLowerCase().includes(topicTerm),
       )
     : [];
-  const subjectMatches =
-    subjectId && subjectId !== 'all'
-      ? SAMPLE_QUESTIONS.filter(
-          (q) => q.subjectId === subjectId && !topicMatches.some((t) => t.id === q.id),
-        )
-      : [];
-  const filler = SAMPLE_QUESTIONS.filter(
-    (q) =>
-      !topicMatches.some((t) => t.id === q.id) &&
-      !subjectMatches.some((s) => s.id === q.id),
+  const remainingQuestions = publishedQuestions.filter(
+    (question) => !topicMatches.some((match) => match.id === question.id),
   );
-
   const selected = [
     ...shuffleArray(topicMatches),
-    ...shuffleArray(subjectMatches),
-    ...shuffleArray(filler),
+    ...shuffleArray(remainingQuestions),
   ].slice(0, 5);
+
+  if (selected.length === 0) {
+    res.status(409).json({
+      error: 'No approved and published questions are available for this micro-quiz yet.',
+      code: 'NO_PUBLISHED_QUESTIONS',
+    });
+    return;
+  }
 
   const now = Date.now();
   const focusLabel = topic || (subjectId && subjectId !== 'all' ? subjectId.toUpperCase() : 'Mixed Topics');
