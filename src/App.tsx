@@ -292,7 +292,7 @@ export default function App() {
   }, []);
 
   const loadWorkspaceData = useCallback(async (userProfile: UserProfile) => {
-    const isStaff = userProfile.role === 'teacher' || userProfile.role === 'admin';
+    const isStaff = userProfile.role === 'teacher' || userProfile.role === 'reviewer' || userProfile.role === 'admin';
     const activeGrade = getEffectiveGrade(userProfile);
     const [subj, les, qs, res, att, pl, bm, lp, nt, lb] = await Promise.all([
       fetchSubjectsForGrade(activeGrade, userProfile.stream),
