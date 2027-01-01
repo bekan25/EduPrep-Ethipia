@@ -6,12 +6,13 @@ on:
     paths:
       - 'server.ts'
       - 'server/**'
-      - 'src/components/**'
+      - 'src/**'
       - 'index.html'
       - '.env.example'
       - 'docs/telegram-integration.md'
       - 'package.json'
       - 'bun.lock'
+      - 'tsconfig*.json'
 
 permissions:
   contents: read
