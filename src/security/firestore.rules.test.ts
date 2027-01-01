@@ -12,6 +12,11 @@ import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
 const projectId = 'demo-eduprep';
 let env: RulesTestEnvironment;
 
+function authenticatedDb(user: { uid: string; email: string; email_verified: boolean }) {
+  const { uid, email, email_verified } = user;
+  return env.authenticatedContext(uid, { email, email_verified }).firestore();
+}
+
 const teacher = { uid: 'teacher-1', email: 'teacher@example.test', email_verified: true };
 const otherTeacher = { uid: 'teacher-2', email: 'other@example.test', email_verified: true };
 const student = { uid: 'student-1', email: 'student@example.test', email_verified: true };
@@ -76,21 +81,21 @@ beforeEach(async () => {
 });
 
 test('only a verified teacher can create a class owned by themselves', async () => {
-  const teacherDb = env.authenticatedContext(teacher.uid, teacher).firestore();
+  const teacherDb = authenticatedDb(teacher);
   await assertSucceeds(setDoc(doc(teacherDb, 'classes/class-new'), {
     id: 'class-new', teacherId: teacher.uid, title: 'Grade 10 Physics',
     gradeLevel: 10, stream: 'natural', subjectId: 'physics',
     createdAtMs: 300, updatedAtMs: 300, joinCode: '87654321',
   }));
 
-  const studentDb = env.authenticatedContext(student.uid, student).firestore();
+  const studentDb = authenticatedDb(student);
   await assertFails(setDoc(doc(studentDb, 'classes/student-class'), {
     id: 'student-class', teacherId: student.uid, title: 'Invalid class',
     gradeLevel: 10, stream: 'natural', subjectId: 'physics',
     createdAtMs: 300, updatedAtMs: 300, joinCode: '87654321',
   }));
 
-  const forgedDb = env.authenticatedContext(otherTeacher.uid, otherTeacher).firestore();
+  const forgedDb = authenticatedDb(otherTeacher);
   await assertFails(setDoc(doc(forgedDb, 'classes/forged-class'), {
     id: 'forged-class', teacherId: teacher.uid, title: 'Forged owner',
     gradeLevel: 10, stream: 'natural', subjectId: 'physics',
@@ -99,9 +104,9 @@ test('only a verified teacher can create a class owned by themselves', async () 
 });
 
 test('published assignments are visible only to enrolled students and class owner', async () => {
-  const enrolledDb = env.authenticatedContext(student.uid, student).firestore();
-  const outsiderDb = env.authenticatedContext(otherStudent.uid, otherStudent).firestore();
-  const ownerDb = env.authenticatedContext(teacher.uid, teacher).firestore();
+  const enrolledDb = authenticatedDb(student);
+  const outsiderDb = authenticatedDb(otherStudent);
+  const ownerDb = authenticatedDb(teacher);
 
   await assertSucceeds(getDoc(doc(enrolledDb, 'assignments/assignment-1')));
   await assertFails(getDoc(doc(outsiderDb, 'assignments/assignment-1')));
@@ -110,7 +115,7 @@ test('published assignments are visible only to enrolled students and class owne
 });
 
 test('students can submit only for themselves and their enrolled class', async () => {
-  const studentDb = env.authenticatedContext(newStudent.uid, newStudent).firestore();
+  const studentDb = authenticatedDb(newStudent);
   await assertSucceeds(setDoc(doc(studentDb, 'assignmentSubmissions/assignment-1_student-3'), {
     id: 'assignment-1_student-3', assignmentId: 'assignment-1',
     classId: 'class-1', teacherId: 'teacher-1', studentId: 'student-3',
@@ -118,7 +123,7 @@ test('students can submit only for themselves and their enrolled class', async (
     status: 'submitted',
   }));
 
-  const outsiderDb = env.authenticatedContext(otherStudent.uid, otherStudent).firestore();
+  const outsiderDb = authenticatedDb(otherStudent);
   await assertFails(setDoc(doc(outsiderDb, 'assignmentSubmissions/assignment-1_student-2'), {
     id: 'assignment-1_student-2', assignmentId: 'assignment-1',
     classId: 'class-1', teacherId: 'teacher-1', studentId: 'student-2',
@@ -127,11 +132,11 @@ test('students can submit only for themselves and their enrolled class', async (
 });
 
 test('submission visibility is private to the student, owning teacher, and admin', async () => {
-  const studentDb = env.authenticatedContext(student.uid, student).firestore();
-  const ownerDb = env.authenticatedContext(teacher.uid, teacher).firestore();
-  const otherTeacherDb = env.authenticatedContext(otherTeacher.uid, otherTeacher).firestore();
-  const otherStudentDb = env.authenticatedContext(otherStudent.uid, otherStudent).firestore();
-  const adminDb = env.authenticatedContext(admin.uid, admin).firestore();
+  const studentDb = authenticatedDb(student);
+  const ownerDb = authenticatedDb(teacher);
+  const otherTeacherDb = authenticatedDb(otherTeacher);
+  const otherStudentDb = authenticatedDb(otherStudent);
+  const adminDb = authenticatedDb(admin);
 
   await assertSucceeds(getDoc(doc(studentDb, 'assignmentSubmissions/assignment-1_student-1')));
   await assertSucceeds(getDoc(doc(ownerDb, 'assignmentSubmissions/assignment-1_student-1')));
@@ -141,9 +146,9 @@ test('submission visibility is private to the student, owning teacher, and admin
 });
 
 test('only the owning teacher can grade, and a graded submission is locked', async () => {
-  const otherTeacherDb = env.authenticatedContext(otherTeacher.uid, otherTeacher).firestore();
-  const ownerDb = env.authenticatedContext(teacher.uid, teacher).firestore();
-  const studentDb = env.authenticatedContext(student.uid, student).firestore();
+  const otherTeacherDb = authenticatedDb(otherTeacher);
+  const ownerDb = authenticatedDb(teacher);
+  const studentDb = authenticatedDb(student);
   const submissionRef = doc(ownerDb, 'assignmentSubmissions/assignment-1_student-1');
 
   await assertFails(updateDoc(doc(otherTeacherDb, 'assignmentSubmissions/assignment-1_student-1'), {
