@@ -152,17 +152,24 @@ export function registerAdminQuestionBankRoutes(app: Express) {
     }
     try {
       const db = getQuestionDb();
+      const ids: string[] = questions.map((question, index) =>
+        question.id || `g10-ai-${batchId}-${String(index + 1).padStart(3, '0')}`,
+      );
+      if (ids.some((id) => !/^[a-zA-Z0-9_-]{3,120}$/.test(id))) {
+        res.status(400).json({ error: 'Question IDs may contain only letters, numbers, underscores, and hyphens.' });
+        return;
+      }
+      const refs = ids.map((id) => db.collection('questions').doc(id));
+      const existing = await Promise.all(refs.map((ref) => ref.get()));
+      if (existing.some((doc) => doc.exists)) {
+        res.status(409).json({ error: 'This Grade 10 draft batch already exists. Refresh the review list instead of importing it again.' });
+        return;
+      }
       const batch = db.batch();
-      const ids: string[] = [];
       for (const [index, question] of questions.entries()) {
-        const id = question.id || `g10-ai-${batchId}-${String(index + 1).padStart(3, '0')}`;
-        if (!/^[a-zA-Z0-9_-]{3,120}$/.test(id)) {
-          res.status(400).json({ error: 'Question IDs may contain only letters, numbers, underscores, and hyphens.' });
-          return;
-        }
-        ids.push(id);
-        const ref = db.collection('questions').doc(id);
-        batch.set(ref, {
+        const id = ids[index];
+        const ref = refs[index];
+        batch.create(ref, {
           ...question,
           id,
           sharedContentId: id,
