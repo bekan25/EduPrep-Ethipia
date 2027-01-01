@@ -1,4 +1,5 @@
 import { cert, getApp, getApps, initializeApp, type App } from 'firebase-admin/app';
+import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -10,15 +11,15 @@ interface ServiceAccount {
 
 interface FirebaseProjectConfig {
   projectId?: string;
+  firestoreDatabaseId?: string;
 }
 
-function readProjectId(): string | undefined {
+function readFirebaseConfig(): FirebaseProjectConfig {
   try {
     const file = path.resolve(process.cwd(), 'firebase-applet-config.json');
-    const config = JSON.parse(fs.readFileSync(file, 'utf8')) as FirebaseProjectConfig;
-    return config.projectId;
+    return JSON.parse(fs.readFileSync(file, 'utf8')) as FirebaseProjectConfig;
   } catch {
-    return undefined;
+    return {};
   }
 }
 
@@ -31,7 +32,7 @@ export function getFirebaseAdminApp(): App {
   const existing = getApps().find((app) => app.name === '[DEFAULT]');
   if (existing) return existing;
 
-  const projectId = readProjectId();
+  const projectId = readFirebaseConfig().projectId;
   const rawCredentials = process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim();
 
   if (rawCredentials) {
@@ -61,4 +62,10 @@ export function getFirebaseAdminApp(): App {
   }
 
   return initializeApp({ projectId });
+}
+
+/** Use the same named Firestore database as the browser application. */
+export function getFirebaseAdminFirestore(): Firestore {
+  const databaseId = readFirebaseConfig().firestoreDatabaseId || '(default)';
+  return getFirestore(getFirebaseAdminApp(), databaseId);
 }
