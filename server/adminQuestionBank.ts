@@ -78,7 +78,10 @@ export function registerAdminQuestionBankRoutes(app: Express) {
     try {
       const snapshot = await getQuestionDb().collection('questions').where('gradeLevel', '==', 10).get();
       const questions = snapshot.docs
-        .map((doc) => ({ ...doc.data(), id: doc.id }))
+        .map((doc) => ({ ...doc.data(), id: doc.id } as {
+          id: string; gradeLevel?: number; aiGenerated?: boolean; publicationStatus?: string;
+          subjectId?: string; [key: string]: unknown;
+        }))
         .filter((q) => q.gradeLevel === 10 && q.aiGenerated === true && q.publicationStatus === 'draft')
         .sort((a, b) => String(a.subjectId).localeCompare(String(b.subjectId)));
       res.json({ questions, count: questions.length });
@@ -184,7 +187,7 @@ export function registerAdminQuestionBankRoutes(app: Express) {
           importBatchId: batchId,
           createdAt: new Date(),
           updatedAt: new Date(),
-        }, { merge: false });
+        });
       }
       await batch.commit();
       await db.collection('auditLogs').add({
