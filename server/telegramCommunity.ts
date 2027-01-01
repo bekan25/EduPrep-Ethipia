@@ -257,7 +257,7 @@ export async function handleTelegramUpdate(update: TelegramUpdate): Promise<void
   const updateRef = db.collection('telegramUpdates').doc(String(update.update_id));
   const shouldProcess = await db.runTransaction(async (transaction) => {
     const snapshot = await transaction.get(updateRef);
-    if (snapshot.exists && snapshot.data()?.status === 'processed') return false;
+    if (snapshot.exists && ['processing', 'processed'].includes(String(snapshot.data()?.status))) return false;
     transaction.set(updateRef, { status: 'processing', updatedAt: FieldValue.serverTimestamp() }, { merge: true });
     return true;
   });
