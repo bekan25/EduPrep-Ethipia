@@ -22,7 +22,11 @@ async function requireAdmin(req: AuthenticatedRequest, res: Response): Promise<b
 const DEFAULT_SETTINGS = {
   enabled: true,
   currency: 'ETB',
-  plans: [],
+  plans: [
+    { id: 'monthly', name: 'Monthly Premium', amount: 100, durationDays: 30 },
+    { id: 'quarterly', name: '3 Months Premium', amount: 250, durationDays: 90 },
+    { id: 'yearly', name: 'Yearly Premium', amount: 800, durationDays: 365 },
+  ],
   paymentMethods: [],
   updatedAt: null,
 };
@@ -131,21 +135,28 @@ router.put('/admin/config', verifyFirebaseToken, async (req: AuthenticatedReques
     m.accountName.trim().length >= 2 && m.accountName.length <= 100 && typeof m.accountNumber === 'string' &&
     m.accountNumber.trim().length >= 5 && m.accountNumber.length <= 80 && typeof m.instructions === 'string' &&
     m.instructions.length <= 500 && typeof m.enabled === 'boolean');
+  const requiredPlanIds = ['monthly', 'quarterly', 'yearly'];
   if (plans.length !== body.plans.length || paymentMethods.length !== body.paymentMethods.length ||
       new Set(plans.map((p: any) => p.id)).size !== plans.length ||
-      new Set(paymentMethods.map((m: any) => m.id)).size !== paymentMethods.length || plans.length !== 3 || paymentMethods.length < 1) {
+      new Set(paymentMethods.map((m: any) => m.id)).size !== paymentMethods.length ||
+      plans.length !== 3 || requiredPlanIds.some((id) => !plans.some((p: any) => p.id === id)) ||
+      paymentMethods.length < 1 || paymentMethods.some((m: any) => !['telebirr', 'cbe'].includes(m.id))) {
     res.status(400).json({ error: 'One or more plan/payment method fields are invalid.' }); return;
   }
   try {
-    await db.collection('paymentSettings').doc('default').set({
-      enabled: body.enabled, currency: 'ETB', plans, paymentMethods,
-      updatedAt: FieldValue.serverTimestamp(), updatedBy: req.auth!.uid,
-    });
-    await db.collection('auditLogs').add({
-      actorUid: req.auth!.uid, actorRole: 'admin', action: 'PAYMENT_SETTINGS_UPDATED',
-      targetType: 'paymentSettings', targetId: 'default',
-      summary: `Updated Premium plans and ${paymentMethods.length} payment method(s).`,
-      createdAt: FieldValue.serverTimestamp(),
+    await db.runTransaction(async (tx) => {
+      const settingsRef = db.collection('paymentSettings').doc('default');
+      const auditRef = db.collection('auditLogs').doc();
+      tx.set(settingsRef, {
+        enabled: body.enabled, currency: 'ETB', plans, paymentMethods,
+        updatedAt: FieldValue.serverTimestamp(), updatedBy: req.auth!.uid,
+      });
+      tx.create(auditRef, {
+        actorUid: req.auth!.uid, actorRole: 'admin', action: 'PAYMENT_SETTINGS_UPDATED',
+        targetType: 'paymentSettings', targetId: 'default',
+        summary: `Updated Premium plans and ${paymentMethods.length} payment method(s).`,
+        createdAt: FieldValue.serverTimestamp(),
+      });
     });
     res.json({ saved: true });
   } catch {
