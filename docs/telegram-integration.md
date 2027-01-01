@@ -40,6 +40,7 @@ Set these on the **preview service first**:
 - `TELEGRAM_CHANNEL_URL`: channel URL/invite.
 - `TELEGRAM_GROUP_URL`: group URL/invite.
 - `TELEGRAM_MINI_APP_URL`: HTTPS Mini App URL.
+- `TELEGRAM_JOB_SECRET`: separate random secret used only by the scheduled preview workflow and the `/api/telegram/jobs/*` endpoints.
 
 Never commit real tokens or secrets to GitHub. The frontend reads only sanitized public URLs from `GET /api/telegram/config`.
 
@@ -58,12 +59,16 @@ The endpoint calls Telegram's `setWebhook` API and configures the secret-token h
 
 - Open the bot and send `/start`.
 - Test `/app`, `/channel`, `/group`, and `/help`.
+- Set Grade, Stream and Subject, then test `/quiz`; correct quiz answers award 10 XP and update streak and leaderboard data.
+- Test `/ask Explain photosynthesis` after configuring `GEMINI_API_KEY`.
+- Test `/readiness`, `/notify`, and `/mute`.
+- Run the preview-only scheduled workflow manually and confirm it calls the daily quiz/reminder job endpoints.
 - Open the Community page in EthioEduPrep and confirm the configured links appear.
 - Open the Mini App from the bot and confirm the launch verification status appears.
 - Confirm Firebase sign-in still works in the Mini App.
 
 ## Current scope and next step
 
-Included: bot commands and replies, webhook registration endpoint, secret-header validation, public Telegram links, Mini App SDK initialization, and server-side validation of signed/expiring Telegram `initData`.
+Included: bot commands and replies, student profile settings, verified published-question quizzes, poll-answer XP/streak tracking, leaderboard updates, AI Tutor via the server-side Gemini key, practice-based readiness estimates, opt-in Telegram reminders, authenticated scheduled job endpoints, webhook registration, secret-header validation, public Telegram links, and Mini App launch-data verification.
 
 Not included yet: automatic Telegram-to-Firebase account linking, admin broadcast composer, scheduled channel posts, moderation tools, or automatic group membership sync. These require explicit account-linking consent and additional admin workflows.
