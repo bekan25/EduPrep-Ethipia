@@ -256,9 +256,23 @@ router.post('/webhook/register', async (req: Request, res: Response) => {
   const secret = process.env.TELEGRAM_WEBHOOK_SECRET;
   if (!appUrl || !secret || !process.env.TELEGRAM_BOT_TOKEN) { res.status(503).json({ error: 'Set APP_URL, TELEGRAM_BOT_TOKEN, and TELEGRAM_WEBHOOK_SECRET first.' }); return; }
   try {
+    const commands = [
+      { command: 'start', description: 'Jalqabi — menuu EthioEduPrep' },
+      { command: 'help', description: 'Gargaarsa fi tarree commands' },
+      { command: 'quiz', description: 'Daily Quiz — gaaffii guyyaa' },
+      { command: 'answer', description: 'Deebii fi ibsa: /answer question_id' },
+      { command: 'notes', description: 'Study Notes — barreeffamoota' },
+      { command: 'tips', description: 'Exam Tips — gorsa qormaataa' },
+      { command: 'challenge', description: 'Weekly Challenge — dorgommii' },
+      { command: 'leaderboard', description: 'Top 10 barattoota qabxii olaanaa' },
+      { command: 'app', description: 'EthioEduPrep app bani' },
+      { command: 'channel', description: 'Official Channel bani' },
+      { command: 'group', description: 'Student Group bani' },
+    ];
+    await api<boolean>('setMyCommands', { commands });
     const webhookUrl = new URL('/api/telegram/webhook', appUrl).toString();
     await api<boolean>('setWebhook', { url: webhookUrl, secret_token: secret, allowed_updates: ['message'], drop_pending_updates: false });
-    res.json({ registered: true, webhookUrl });
+    res.json({ registered: true, commandsRegistered: commands.length, webhookUrl });
   } catch (error) { res.status(502).json({ error: error instanceof Error ? error.message : 'Webhook registration failed.' }); }
 });
 
