@@ -4,6 +4,7 @@ import type { TranslationStrings } from '../i18n/translations.ts';
 import { GRADE_LEVELS, getEffectiveGrade, isGradeWithStreams } from '../shared/curriculum.ts';
 import type { GradeLevel, Language, RegionLanguage, StudyStream, UserProfile } from '../shared/types.ts';
 import { LanguageSelector } from './LanguageSelector.tsx';
+import { PaymentCenterView } from './PaymentCenterView.tsx';
 import {
   Button,
   Card,
@@ -222,6 +223,7 @@ export function SettingsView({
           </div>
         </form>
       </Card>
+      <PaymentCenterView profile={profile} />
     </div>
   );
 }
