@@ -125,19 +125,26 @@ async function loadVerifiedEntranceQuestions(uid: string, language: Language): P
       allowedSubjects.has(q.subjectId) &&
       q.verificationStatus === 'verified' &&
       q.publicationStatus === 'published' &&
+      typeof q.chapter === 'string' && q.chapter.trim().length > 0 &&
+      typeof q.topic === 'string' && q.topic.trim().length > 0 &&
       typeof q.promptEn === 'string' &&
       q.promptEn.trim().length > 0 &&
       typeof q.correctAnswer === 'string' &&
       q.correctAnswer.trim().length > 0 &&
       typeof q.explanationEn === 'string' &&
       q.explanationEn.trim().length > 0 &&
+      (q.questionType !== 'mcq' || (Array.isArray(q.optionsEn) && q.optionsEn.length >= 2)) &&
       Array.isArray(q.approvedLanguages) &&
       q.approvedLanguages.includes('en') &&
       (language === 'en' || (
         q.approvedLanguages.includes(language) &&
         (language === 'om'
-          ? typeof q.promptOm === 'string' && q.promptOm.trim().length > 0 && typeof q.explanationOm === 'string' && q.explanationOm.trim().length > 0
-          : typeof q.promptAm === 'string' && q.promptAm.trim().length > 0 && typeof q.explanationAm === 'string' && q.explanationAm.trim().length > 0)
+          ? typeof q.promptOm === 'string' && q.promptOm.trim().length > 0 &&
+            typeof q.explanationOm === 'string' && q.explanationOm.trim().length > 0 &&
+            (q.questionType !== 'mcq' || (Array.isArray(q.optionsOm) && q.optionsOm.length >= 2))
+          : typeof q.promptAm === 'string' && q.promptAm.trim().length > 0 &&
+            typeof q.explanationAm === 'string' && q.explanationAm.trim().length > 0 &&
+            (q.questionType !== 'mcq' || (Array.isArray(q.optionsAm) && q.optionsAm.length >= 2)))
       )),
     );
   return { questions, stream };
