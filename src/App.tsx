@@ -41,7 +41,7 @@ import {
   ToastProvider,
 } from './components/ui/index.ts';
 import { TRANSLATIONS } from './i18n/translations.ts';
-import { auth, logOut, signInWithGoogle, testConnection } from './lib/firebase.ts';
+import { auth, logOut, signInWithGoogle, signInWithTelegram, testConnection } from './lib/firebase.ts';
 import { readDataSaver, writeDataSaver } from './lib/offlineCache.ts';
 import {
   createLessonItem,
@@ -205,6 +205,9 @@ export default function App() {
   const [microQuizRequest, setMicroQuizRequest] = useState<MicroQuizLaunchRequest | null>(null);
   const [lang, setLangState] = useState<Language>(readInitialLang);
   const [authReady, setAuthReady] = useState(false);
+  const [telegramAuthPending, setTelegramAuthPending] = useState(() =>
+    typeof window !== 'undefined' && Boolean(window.Telegram?.WebApp?.initData),
+  );
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [signingIn, setSigningIn] = useState(false);
@@ -364,8 +367,36 @@ export default function App() {
     return () => window.removeEventListener('online', handleOnline);
   }, [loadAuthenticatedUser, profile]);
 
+  // Telegram WebViews may partition sessionStorage and lose Firebase OAuth
+  // redirect state. Authenticate with a server-verified Telegram custom token.
+  useEffect(() => {
+    const initData = window.Telegram?.WebApp?.initData;
+    if (!initData) {
+      setTelegramAuthPending(false);
+      return;
+    }
+
+    let active = true;
+    void signInWithTelegram(initData)
+      .catch((err) => {
+        console.error('Telegram sign-in failed:', err);
+        setAuthError('Telegram sign-in could not be completed. Reopen EduPrep from the official bot and try again.');
+      })
+      .finally(() => {
+        if (active) {
+          setTelegramAuthPending(false);
+          setAuthReady(true);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      if (telegramAuthPending) return;
       setFirebaseUser(user);
       if (user) {
         await loadAuthenticatedUser(user);
@@ -375,7 +406,7 @@ export default function App() {
       setAuthReady(true);
     });
     return unsubscribe;
-  }, [loadAuthenticatedUser]);
+  }, [loadAuthenticatedUser, telegramAuthPending]);
 
   const setLang = async (next: Language) => {
     setLangState(next);
@@ -398,11 +429,14 @@ export default function App() {
     setSigningIn(true);
     setAuthError(null);
     try {
-      if (auth.currentUser) {
+      const telegramInitData = window.Telegram?.WebApp?.initData;
+      if (telegramInitData) {
+        await signInWithTelegram(telegramInitData);
+      } else if (auth.currentUser) {
         await loadAuthenticatedUser(auth.currentUser);
-        return;
+      } else {
+        await signInWithGoogle();
       }
-      await signInWithGoogle();
     } catch (err) {
       const code = (err as { code?: string })?.code;
       if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {

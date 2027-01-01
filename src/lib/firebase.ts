@@ -3,6 +3,7 @@ import {
   getAuth,
   GoogleAuthProvider,
   signInWithPopup,
+  signInWithCustomToken,
   signOut,
 } from 'firebase/auth';
 import {
@@ -129,3 +130,22 @@ export async function testConnection(): Promise<void> {
     }
   }
 }
+
+/**
+ * Telegram Mini Apps run in storage-partitioned WebViews where Firebase's
+ * OAuth redirect state can be lost. Exchange verified Telegram initData for
+ * a short-lived Firebase custom token instead of starting an OAuth redirect.
+ */
+export const signInWithTelegram = async (initData: string) => {
+  const response = await fetch('/api/telegram/mini-app/auth', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ initData }),
+    cache: 'no-store',
+  });
+  const result = await response.json() as { token?: string; error?: string };
+  if (!response.ok || !result.token) {
+    throw new Error(result.error || 'Telegram sign-in could not be completed.');
+  }
+  return signInWithCustomToken(auth, result.token);
+};
