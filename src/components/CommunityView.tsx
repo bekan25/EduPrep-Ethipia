@@ -1,5 +1,5 @@
 import { Award } from 'lucide-react';
-import { TelegramCommunityPanel } from './TelegramCommunityPanel.tsx';
+import { TelegramHub } from './TelegramHub.tsx';
 import type { TranslationStrings } from '../i18n/translations.ts';
 import type { LeaderboardEntry, UserProfile } from '../shared/types.ts';
 import { Card, SectionHeader } from './ui/index.ts';
@@ -51,7 +51,7 @@ export function CommunityView({
         subtitle="Track achievements and privacy-safe rankings. Student emails and private data are never shown publicly."
       />
 
-      <TelegramCommunityPanel />
+      <TelegramHub />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {milestones.map((m) => (
