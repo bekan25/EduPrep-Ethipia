@@ -20,10 +20,9 @@ import { apiFetch } from '../lib/apiClient.ts';
 import {
   getOfflinePacks,
   removeOfflinePack,
-  saveOfflinePack,
   type OfflinePackRecord,
 } from '../lib/offlineCache.ts';
-import { getLocalizedField, SAMPLE_QUESTIONS } from '../shared/curriculum.ts';
+import { getLocalizedField } from '../shared/curriculum.ts';
 import type {
   ExamCatalogItem,
   ExamResultPayload,
@@ -73,7 +72,7 @@ function formatTimer(seconds: number): string {
 }
 
 export function ExamCenterView({
-  profile: _profile,
+  profile,
   lang,
   t,
   onExamCompleted,
@@ -118,7 +117,16 @@ export function ExamCenterView({
           { session?: ExamSessionState | null },
         ]) => {
           if (!active) return;
-          if (catalogData.exams) setCatalog(catalogData.exams);
+          if (catalogData.exams) {
+            setCatalog(
+              profile.gradeLevel === 12
+                ? catalogData.exams.filter((exam) => exam.stream === 'common' || exam.stream === profile.stream)
+                : [],
+            );
+            if (profile.gradeLevel !== 12) {
+              setErrorMsg('University entrance-exam mock tests are available for Grade 12 students.');
+            }
+          }
           if (activeData.session && activeData.session.sessionId) {
             let mergedAnswers = { ...(activeData.session.answers || {}) };
             let mergedFlags = [...(activeData.session.flaggedIds || [])];
@@ -166,7 +174,7 @@ export function ExamCenterView({
     return () => {
       active = false;
     };
-  }, [lang]);
+  }, [lang, profile.gradeLevel, profile.stream]);
 
   const persistToServer = useCallback(async (sess: ExamSessionState) => {
     try {
@@ -313,9 +321,9 @@ export function ExamCenterView({
           language: lang,
         }),
       });
-      const data = (await res.json()) as ExamSessionState & { error?: string };
+      const data = (await res.json()) as ExamSessionState & { error?: string; message?: string };
       if (!res.ok || !data.sessionId) {
-        setErrorMsg(data.error || 'Unable to start exam.');
+        setErrorMsg(data.message || data.error || 'Unable to start exam.');
         return;
       }
       answersRef.current = {};
@@ -347,9 +355,9 @@ export function ExamCenterView({
             language: lang,
           }),
         });
-        const data = (await res.json()) as ExamSessionState & { error?: string };
+        const data = (await res.json()) as ExamSessionState & { error?: string; message?: string };
         if (!res.ok || !data.sessionId) {
-          setErrorMsg(data.error || 'Unable to launch micro-quiz.');
+          setErrorMsg(data.message || data.error || 'Unable to launch micro-quiz.');
           return;
         }
         answersRef.current = {};
@@ -383,22 +391,7 @@ export function ExamCenterView({
       setOfflinePacks(removeOfflinePack(key));
       return;
     }
-    const questions =
-      exam.subjectId === 'all'
-        ? SAMPLE_QUESTIONS.slice(0, exam.questionCount)
-        : SAMPLE_QUESTIONS.filter((q) => q.subjectId === exam.subjectId);
-    const sizeKb = Math.max(24, Math.round(JSON.stringify(questions).length / 1024) + 12);
-    setOfflinePacks(
-      saveOfflinePack({
-        id: key,
-        type: 'exam',
-        title: exam.titleEn,
-        itemCount: questions.length,
-        sizeKb,
-        downloadedAtIso: new Date().toISOString(),
-        questions,
-      }),
-    );
+    setErrorMsg('A verified offline question pack has not been published for this exam yet. The app will not save sample questions as entrance-exam material.');
   };
 
   // Distraction-Free Active CBT Examination UI
@@ -904,7 +897,6 @@ export function ExamCenterView({
                   className="mt-4"
                   leftIcon={<Sparkles className="h-3.5 w-3.5" aria-hidden="true" />}
                   onClick={() => {
-                    const source = SAMPLE_QUESTIONS.find((s) => s.id === rev.id);
                     setDrawerQuestion({
                       promptEn: rev.promptEn,
                       promptOm: rev.promptOm,
@@ -917,9 +909,6 @@ export function ExamCenterView({
                       explanationEn: rev.explanationEn,
                       explanationOm: rev.explanationOm,
                       explanationAm: rev.explanationAm,
-                      whyWrongEn: source?.whyWrongEn,
-                      whyWrongOm: source?.whyWrongOm,
-                      whyWrongAm: source?.whyWrongAm,
                       subjectId: rev.subjectId,
                       topic: rev.topic,
                       approvedLanguages: rev.approvedLanguages,
@@ -1010,7 +999,7 @@ export function ExamCenterView({
                       )
                     }
                   >
-                    {isCached ? 'Ready Offline' : 'Save Offline'}
+                    {isCached ? 'Ready Offline' : 'Offline pack pending'}
                   </Button>
                   <Button size="sm" onClick={() => setSelectedExam(exam)}>
                     {t.exam.startExam}
