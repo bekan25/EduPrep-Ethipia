@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import fs from 'node:fs';
 import { z } from 'zod';
+import telegramRouter from './server/telegramIntegration.ts';
 import {
   verifyFirebaseToken,
   type AuthenticatedRequest,
@@ -38,6 +39,7 @@ app.use((_req, res, next) => {
   next();
 });
 app.use(express.json({ limit: '512kb' }));
+app.use('/api/telegram', telegramRouter);
 registerAdminMaterialRoutes(app);
 
 // Simple sliding-window in-memory rate limiter per key
