@@ -16,7 +16,7 @@ function getTelegramFirestore() {
     credential: cert({
       projectId: credentials.project_id || projectId,
       clientEmail: credentials.client_email,
-      privateKey: credentials.private_key.replace(/\\n/g, '\\n'),
+      privateKey: credentials.private_key.replace(/\\n/g, '\n'),
     }),
     projectId: credentials.project_id || projectId,
   }, name);
