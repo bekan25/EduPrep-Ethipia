@@ -317,6 +317,30 @@ export function ExamCenterView({
     return () => window.clearInterval(timer);
   }, [session, handleSubmitExam]);
 
+  const resumeActiveSession = async (fallbackMessage: string): Promise<boolean> => {
+    try {
+      const response = await apiFetch('/api/exams/active');
+      const payload = (await response.json()) as { session?: ExamSessionState | null };
+      const active = payload.session;
+      if (response.ok && active?.sessionId) {
+        answersRef.current = { ...(active.answers || {}) };
+        flaggedRef.current = [...(active.flaggedIds || [])];
+        setSession(active);
+        setCurrentIndex(0);
+        setRemainingSeconds(active.remainingSeconds);
+        const firstQuestion = active.questions[0];
+        setExamLang(firstQuestion?.approvedLanguages.includes(lang) ? lang : 'en');
+        setSelectedExam(null);
+        setErrorMsg('Your existing examination has been resumed.');
+        return true;
+      }
+    } catch {
+      // Keep the original start error when the active session cannot be restored.
+    }
+    setErrorMsg(fallbackMessage);
+    return false;
+  };
+
   const handleStartExam = async (exam: ExamCatalogItem) => {
     setErrorMsg(null);
     setResult(null);
@@ -335,9 +359,13 @@ export function ExamCenterView({
           language: lang,
         }),
       });
-      const data = (await res.json()) as ExamSessionState & { error?: string };
+      const data = (await res.json()) as ExamSessionState & { error?: string; code?: string };
       if (!res.ok || !data.sessionId) {
-        setErrorMsg(data.error || 'Unable to start exam.');
+        if (data.code === 'ACTIVE_EXAM_EXISTS') {
+          await resumeActiveSession(data.error || 'Unable to resume your active examination.');
+        } else {
+          setErrorMsg(data.error || 'Unable to start exam.');
+        }
         return;
       }
       answersRef.current = {};
@@ -371,9 +399,13 @@ export function ExamCenterView({
             language: lang,
           }),
         });
-        const data = (await res.json()) as ExamSessionState & { error?: string };
+        const data = (await res.json()) as ExamSessionState & { error?: string; code?: string };
         if (!res.ok || !data.sessionId) {
-          setErrorMsg(data.error || 'Unable to launch micro-quiz.');
+          if (data.code === 'ACTIVE_EXAM_EXISTS') {
+            await resumeActiveSession(data.error || 'Unable to resume your active examination.');
+          } else {
+            setErrorMsg(data.error || 'Unable to launch micro-quiz.');
+          }
           return;
         }
         answersRef.current = {};

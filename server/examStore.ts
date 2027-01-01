@@ -54,6 +54,31 @@ export async function getActiveExamSessionForUser(ownerId: string): Promise<Serv
   return active;
 }
 
+
+/**
+ * Atomically create one active session per student. The query and write share
+ * a Firestore transaction so two concurrent start requests cannot both win.
+ */
+export async function createExamSessionIfNoActiveSession(
+  session: ServerExamSession,
+): Promise<boolean> {
+  const now = Date.now();
+  const activeQuery = sessions
+    .where('ownerId', '==', session.ownerId)
+    .where('submitted', '==', false)
+    .where('expiresAtMs', '>', now)
+    .orderBy('expiresAtMs', 'asc')
+    .limit(1);
+
+  return db.runTransaction(async (transaction) => {
+    const active = await transaction.get(activeQuery);
+    if (!active.empty) return false;
+    session.updatedAtMs = now;
+    transaction.create(sessions.doc(session.sessionId), toStored(session));
+    return true;
+  });
+}
+
 export async function persistExamSession(session: ServerExamSession): Promise<void> {
   session.updatedAtMs = Date.now();
   await sessions.doc(session.sessionId).set(toStored(session), { merge: false });
