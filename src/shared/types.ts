@@ -59,7 +59,7 @@ export interface UserProfile {
     planId: string;
     planName: string;
     startedAt?: unknown;
-    expiresAt?: { toDate?: () => Date; toMillis?: () => number } | unknown;
+    expiresAt?: { toDate?: () => Date; toMillis?: () => number };
     paymentId?: string;
     updatedAt?: unknown;
   };
