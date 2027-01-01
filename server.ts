@@ -5,6 +5,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { GoogleGenAI } from '@google/genai';
 import { z } from 'zod';
+import telegramRouter from './server/telegramIntegration.ts';
 import {
   verifyFirebaseToken,
   type AuthenticatedRequest,
@@ -195,6 +196,8 @@ function buildResult(session: ServerExamSession, language: Language): ExamResult
 }
 
 // Routes
+app.use('/api/telegram', telegramRouter);
+
 app.get('/api/health', (_req: Request, res: Response) => {
   res.json({ status: 'ok', service: 'eduprep-ethiopia' });
 });
