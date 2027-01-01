@@ -6,15 +6,17 @@ The application now includes a Telegram Bot webhook, a Community page hub for th
 
 1. Open Telegram and chat with [@BotFather](https://t.me/BotFather).
 2. Run `/newbot` and follow the prompts.
-3. Save the bot token privately and note the exact bot username.
+3. The configured bot username is `@EthioEduPrepBot`. Save its BotFather token privately; never share it.
 4. Do not put the token in React, Vite variables, GitHub source, or a public message.
 
 ## 2. Create the channel and group
 
 1. Create an official EthioEduPrep announcement channel.
 2. Create a student discussion group.
-3. Copy each public URL or private invite link.
-4. If the bot should publish announcements later, add it as a channel administrator with only the posting permission it needs. The current release provides join links and bot navigation; it does not yet broadcast announcements from the admin dashboard.
+3. Configured channel: `https://t.me/EthioEduPrepOfficial`.
+4. Configured student group: `https://t.me/EthPrepStudets`.
+5. Keep these links public only if the channel/group are intended to be publicly joinable.
+6. If the bot should publish announcements later, add it as a channel administrator with only the posting permission it needs. The current release provides join links and bot navigation; it does not yet broadcast announcements from the admin dashboard.
 
 ## 3. Configure the Mini App
 
