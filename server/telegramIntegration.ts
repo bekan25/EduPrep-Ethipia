@@ -1,6 +1,8 @@
 import crypto from 'node:crypto';
 import { Buffer } from 'node:buffer';
 import { Router, type Request, type Response } from 'express';
+import { cert, getApps, initializeApp } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
 
 type Button = { text: string; url: string } | { text: string; web_app: { url: string } };
 type Update = { message?: { text?: string; chat: { id: number }; from?: { first_name?: string } } };
@@ -57,6 +59,67 @@ router.get('/config', (_req: Request, res: Response) => {
     miniAppUrl: httpsUrl(process.env.TELEGRAM_MINI_APP_URL),
     configured: Boolean(process.env.TELEGRAM_BOT_TOKEN && username),
   });
+});
+
+router.post('/mini-app/auth', async (req: Request, res: Response) => {
+  const botToken = process.env.TELEGRAM_BOT_TOKEN;
+  if (!botToken) {
+    res.status(503).json({ error: 'Telegram sign-in is not configured.' });
+    return;
+  }
+
+  const initData = typeof req.body?.initData === 'string' ? req.body.initData : '';
+  const user = verifyInitData(initData, botToken);
+  if (!user) {
+    res.status(401).json({ error: 'Telegram launch data is invalid or expired. Reopen the Mini App from the official bot.' });
+    return;
+  }
+
+  const rawCredentials = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+  if (!rawCredentials) {
+    res.status(503).json({ error: 'Firebase server credentials are not configured.' });
+    return;
+  }
+
+  try {
+    const credentials = JSON.parse(rawCredentials) as {
+      project_id?: string;
+      client_email?: string;
+      private_key?: string;
+    };
+    if (!credentials.project_id || !credentials.client_email || !credentials.private_key) {
+      res.status(503).json({ error: 'Firebase server credentials are incomplete.' });
+      return;
+    }
+
+    const appName = 'eduprep-telegram-auth';
+    const existingApp = getApps().find((app) => app.name === appName);
+    const adminApp = existingApp ?? initializeApp({
+      credential: cert({
+        projectId: credentials.project_id,
+        clientEmail: credentials.client_email,
+        privateKey: credentials.private_key.replace(/\\n/g, '\n'),
+      }),
+      projectId: credentials.project_id,
+    }, appName);
+
+    const telegramId = String(user.id);
+    const uid = `tg_${telegramId}`;
+    const firstName = typeof user.first_name === 'string' ? user.first_name.slice(0, 80) : 'Student';
+    const username = typeof user.username === 'string' ? user.username.slice(0, 64) : '';
+    const customToken = await getAuth(adminApp).createCustomToken(uid, {
+      telegram: true,
+      telegramId,
+      telegramFirstName: firstName,
+      ...(username ? { telegramUsername: username } : {}),
+    });
+
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ token: customToken });
+  } catch (error) {
+    console.error('Telegram Firebase token creation failed:', error);
+    res.status(503).json({ error: 'Could not create a secure sign-in session. Please try again later.' });
+  }
 });
 
 router.post('/mini-app/verify', (req: Request, res: Response) => {
