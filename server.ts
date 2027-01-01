@@ -103,6 +103,7 @@ async function loadVerifiedEntranceQuestions(uid: string): Promise<{ questions: 
   const [profileSnap, questionsSnap] = await Promise.all([
     db.collection('users').doc(uid).get(),
     db.collection('questions')
+      .where('gradeLevel', '==', 12)
       .where('verificationStatus', '==', 'verified')
       .where('publicationStatus', '==', 'published')
       .limit(1000)
@@ -112,7 +113,7 @@ async function loadVerifiedEntranceQuestions(uid: string): Promise<{ questions: 
     throw new Error('STUDENT_PROFILE_NOT_FOUND');
   }
   const profile = profileSnap.data() as { gradeLevel?: number; stream?: string } | undefined;
-  if (profile?.gradeLevel !== 12 || (profile.stream !== 'natural' && profile.stream !== 'social')) {
+  if (!profile || profile.gradeLevel !== 12 || (profile.stream !== 'natural' && profile.stream !== 'social')) {
     throw new Error('GRADE_12_PROFILE_REQUIRED');
   }
   const stream = profile.stream;
