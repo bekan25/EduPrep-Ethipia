@@ -22,7 +22,11 @@ async function requireAdmin(req: AuthenticatedRequest, res: Response): Promise<b
 const DEFAULT_SETTINGS = {
   enabled: true,
   currency: 'ETB',
-  plans: [],
+  plans: [
+    { id: 'monthly', name: 'Monthly Premium', amount: 100, durationDays: 30 },
+    { id: 'quarterly', name: '3 Months Premium', amount: 250, durationDays: 90 },
+    { id: 'yearly', name: 'Yearly Premium', amount: 800, durationDays: 365 },
+  ],
   paymentMethods: [],
   updatedAt: null,
 };
@@ -53,7 +57,8 @@ router.post('/submit', verifyFirebaseToken, async (req: AuthenticatedRequest, re
   if (typeof planId !== 'string' || typeof methodId !== 'string' ||
       typeof transactionId !== 'string' || transactionId.trim().length < 4 ||
       transactionId.trim().length > 100 || typeof receiptPath !== 'string' ||
-      !receiptPath.startsWith(`payment-receipts/${uid}/`) || receiptPath.length > 500) {
+      !/^payment-receipts\/[A-Za-z0-9_-]{1,128}\/[A-Za-z0-9_-]{1,120}\.(jpg|jpeg|png|webp|pdf)$/i.test(receiptPath) ||
+      !receiptPath.startsWith(`payment-receipts/${uid}/`)) {
     res.status(400).json({ error: 'Please provide a valid plan, payment method, transaction ID and receipt.' }); return;
   }
   try {
@@ -62,10 +67,20 @@ router.post('/submit', verifyFirebaseToken, async (req: AuthenticatedRequest, re
     if (settings.enabled === false) { res.status(503).json({ error: 'Payments are temporarily paused.' }); return; }
     const plan = (settings.plans ?? []).find((p: any) => p.id === planId);
     const method = (settings.paymentMethods ?? []).find((m: any) => m.id === methodId && m.enabled !== false);
-    if (!plan || !method) { res.status(400).json({ error: 'Selected plan or payment method is unavailable.' }); return; }
+    if (!plan || !method || !Number.isFinite(plan.amount) || plan.amount <= 0 ||
+        !Number.isInteger(plan.durationDays) || plan.durationDays < 1 || plan.durationDays > 730) {
+      res.status(400).json({ error: 'Selected plan or payment method is unavailable.' }); return;
+    }
     const normalized = transactionId.trim().toUpperCase().replace(/\s+/g, '');
-    const [receiptExists] = await getFirebaseAdminStorageBucket().file(receiptPath).exists();
+    const receiptFile = getFirebaseAdminStorageBucket().file(receiptPath);
+    const [receiptExists] = await receiptFile.exists();
     if (!receiptExists) { res.status(400).json({ error: 'Receipt upload was not found. Please upload it again.' }); return; }
+    const [metadata] = await receiptFile.getMetadata();
+    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+    if (!allowedTypes.includes(String(metadata.contentType || '').toLowerCase()) ||
+        !Number.isFinite(Number(metadata.size)) || Number(metadata.size) <= 0 || Number(metadata.size) > 5 * 1024 * 1024) {
+      res.status(400).json({ error: 'Receipt must be a valid JPG, PNG, WEBP or PDF file no larger than 5 MB.' }); return;
+    }
     const transactionKey = crypto.createHash('sha256').update(normalized).digest('hex');
     const transactionRef = db.collection('paymentTransactions').doc(transactionKey);
     const paymentRef = db.collection('paymentSubmissions').doc();
@@ -111,22 +126,37 @@ router.put('/admin/config', verifyFirebaseToken, async (req: AuthenticatedReques
       !Array.isArray(body.paymentMethods) || body.paymentMethods.length > 5) {
     res.status(400).json({ error: 'Invalid payment settings.' }); return;
   }
-  const plans = body.plans.filter((p: any) => p && /^[a-z0-9_-]{2,32}$/.test(p.id) &&
-    typeof p.name === 'string' && p.name.length <= 80 && Number.isFinite(p.amount) &&
+  const plans = body.plans.filter((p: any) => p && typeof p.id === 'string' && /^[a-z0-9_-]{2,32}$/.test(p.id) &&
+    typeof p.name === 'string' && p.name.trim().length >= 2 && p.name.length <= 80 && Number.isFinite(p.amount) &&
     p.amount > 0 && p.amount <= 100000 && Number.isInteger(p.durationDays) &&
     p.durationDays >= 1 && p.durationDays <= 730);
   const paymentMethods = body.paymentMethods.filter((m: any) => m && /^[a-z0-9_-]{2,32}$/.test(m.id) &&
-    typeof m.name === 'string' && m.name.length <= 80 && typeof m.accountName === 'string' &&
-    m.accountName.length <= 100 && typeof m.accountNumber === 'string' &&
-    m.accountNumber.length <= 80 && typeof m.instructions === 'string' &&
+    typeof m.name === 'string' && m.name.trim().length >= 2 && m.name.length <= 80 && typeof m.accountName === 'string' &&
+    m.accountName.trim().length >= 2 && m.accountName.length <= 100 && typeof m.accountNumber === 'string' &&
+    m.accountNumber.trim().length >= 5 && m.accountNumber.length <= 80 && typeof m.instructions === 'string' &&
     m.instructions.length <= 500 && typeof m.enabled === 'boolean');
-  if (plans.length !== body.plans.length || paymentMethods.length !== body.paymentMethods.length) {
+  const requiredPlanIds = ['monthly', 'quarterly', 'yearly'];
+  if (plans.length !== body.plans.length || paymentMethods.length !== body.paymentMethods.length ||
+      new Set(plans.map((p: any) => p.id)).size !== plans.length ||
+      new Set(paymentMethods.map((m: any) => m.id)).size !== paymentMethods.length ||
+      plans.length !== 3 || requiredPlanIds.some((id) => !plans.some((p: any) => p.id === id)) ||
+      paymentMethods.length < 1 || paymentMethods.some((m: any) => !['telebirr', 'cbe'].includes(m.id))) {
     res.status(400).json({ error: 'One or more plan/payment method fields are invalid.' }); return;
   }
   try {
-    await db.collection('paymentSettings').doc('default').set({
-      enabled: body.enabled, currency: 'ETB', plans, paymentMethods,
-      updatedAt: FieldValue.serverTimestamp(), updatedBy: req.auth!.uid,
+    await db.runTransaction(async (tx) => {
+      const settingsRef = db.collection('paymentSettings').doc('default');
+      const auditRef = db.collection('auditLogs').doc();
+      tx.set(settingsRef, {
+        enabled: body.enabled, currency: 'ETB', plans, paymentMethods,
+        updatedAt: FieldValue.serverTimestamp(), updatedBy: req.auth!.uid,
+      });
+      tx.create(auditRef, {
+        actorUid: req.auth!.uid, actorRole: 'admin', action: 'PAYMENT_SETTINGS_UPDATED',
+        targetType: 'paymentSettings', targetId: 'default',
+        summary: `Updated Premium plans and ${paymentMethods.length} payment method(s).`,
+        createdAt: FieldValue.serverTimestamp(),
+      });
     });
     res.json({ saved: true });
   } catch {
@@ -186,6 +216,7 @@ router.post('/admin/submissions/:paymentId/review', verifyFirebaseToken, async (
     const message = error instanceof Error ? error.message : '';
     if (message === 'NOT_FOUND') { res.status(404).json({ error: 'Payment not found.' }); return; }
     if (message === 'ALREADY_REVIEWED') { res.status(409).json({ error: 'This payment has already been reviewed.' }); return; }
+    if (message === 'USER_NOT_FOUND') { res.status(404).json({ error: 'Student account not found; payment was not approved.' }); return; }
     console.error('Payment review failed:', error);
     res.status(503).json({ error: 'Could not review payment.' });
   }
