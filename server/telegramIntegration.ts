@@ -195,7 +195,7 @@ async function sendQuiz(chatId: number, item: { id: string; data: QuestionDoc })
     return;
   }
   const prompt = q.promptOm?.trim() ? `${q.promptOm}\n\n${q.promptEn}` : q.promptEn!;
-  const sent = await api<{ poll: { id: string } }>('sendPoll', {
+  const sent = await api<{ id: string }>('sendPoll', {
     chat_id: chatId,
     question: prompt.slice(0, 290),
     options: options.map((value) => value.slice(0, 100)),
@@ -204,7 +204,7 @@ async function sendQuiz(chatId: number, item: { id: string; data: QuestionDoc })
     explanation: (q.explanationOm?.trim() ? `${q.explanationOm}\n\n${q.explanationEn}` : q.explanationEn!).slice(0, 190),
     is_anonymous: false,
   });
-  const pollId = sent?.poll?.id;
+  const pollId = sent?.id;
   if (pollId) await database().collection('telegramQuizPolls').doc(pollId).set({ questionId: item.id, correctOptionId: correct, createdAt: new Date().toISOString() });
 }
 async function sendDailyQuiz(chatId: number, telegramId?: number) {
@@ -429,6 +429,35 @@ router.post('/webhook', async (req: Request, res: Response) => {
     await sendText(chatId, 'Rakkoon yeroo gabaabaa uumame. Maaloo irra deebi’i.');
   }
   res.sendStatus(200);
+});
+
+router.post('/jobs/:job', async (req: Request, res: Response) => {
+  const expected = process.env.TELEGRAM_JOB_SECRET || '';
+  const supplied = req.header('x-telegram-job-secret') || '';
+  if (!equalSecret(expected, supplied)) { res.status(401).json({ error: 'Unauthorized scheduled job.' }); return; }
+  const job = String(req.params.job || '');
+  if (!['daily-quiz', 'daily-reminder', 'weekly-leaderboard'].includes(job)) {
+    res.status(404).json({ error: 'Unknown Telegram job.' }); return;
+  }
+  try {
+    const students = await database().collection('telegramStudents')
+      .where('notificationsEnabled', '==', true).limit(500).get();
+    let sent = 0;
+    for (const doc of students.docs) {
+      const profile = doc.data();
+      const chatId = Number(profile.chatId || doc.id);
+      const telegramId = Number(profile.telegramId || doc.id);
+      if (!Number.isFinite(chatId) || !Number.isFinite(telegramId)) continue;
+      if (job === 'daily-quiz') await sendDailyQuiz(chatId, telegramId);
+      else if (job === 'daily-reminder') await sendText(chatId, '⏰ EthioEduPrep: yeroo barnootaa kee! Daily Quiz hojjedhu, mata-duree dadhabaa irra deebi’i, streak kee eegi.', menuKeyboard());
+      else await sendLeaderboard(chatId);
+      sent += 1;
+    }
+    res.json({ ok: true, job, recipients: sent });
+  } catch (error) {
+    console.error('Telegram scheduled job failed:', error);
+    res.status(500).json({ error: 'Scheduled Telegram job failed.' });
+  }
 });
 
 router.post('/webhook/register', async (req: Request, res: Response) => {
