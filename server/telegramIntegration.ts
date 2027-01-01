@@ -96,7 +96,7 @@ function menuKeyboard() {
     [{ text: '🎓 Choose Grade', callback_data: 'menu:grade' }, { text: '🧪 Choose Stream', callback_data: 'menu:stream' }],
     [{ text: '📚 Choose Subject', callback_data: 'menu:subject' }, { text: '🌍 Location', callback_data: 'menu:location' }],
     [{ text: '🤖 AI Tutor', callback_data: 'action:tutor' }, { text: '📖 Study Materials', callback_data: 'action:notes' }],
-    [{ text: '📊 Exam Readiness', callback_data: 'action:readiness' }, { text: '🏆 Leaderboard', callback_data: 'action:leaderboard' }],
+    [{ text: '📈 My Dashboard', callback_data: 'action:dashboard' }, { text: '🏆 Leaderboard', callback_data: 'action:leaderboard' }],\n    [{ text: '📊 Exam Readiness', callback_data: 'action:readiness' }],
     [{ text: '🎯 Weekly Challenge', callback_data: 'action:challenge' }, { text: '💡 Exam Tips', callback_data: 'action:tips' }],
     [{ text: '🔔 Notification Settings', callback_data: 'action:notifications' }],
   ] };
@@ -227,7 +227,7 @@ async function handleCallback(q: NonNullable<Update['callback_query']>) {
   else if (data === 'action:challenge') await sendWeeklyChallenge(chatId);
   else if (data === 'action:leaderboard') await sendLeaderboard(chatId);
   else if (data === 'action:tips') await sendExamTips(chatId);
-  else if (data === 'action:readiness') await sendReadiness(chatId, id);
+  else if (data === 'action:readiness') await sendReadiness(chatId, id);\n  else if (data === 'action:dashboard') await sendStudentDashboard(chatId, id);
   else if (data === 'action:tutor') await sendText(chatId, '🤖 AI Tutor fayyadamuuf /ask gaaffii kee barreessi. Fakkeenya: /ask Explain Newton’s second law.');
   else if (data === 'action:notifications') await sendText(chatId, '🔔 Beeksisa guyyaa guyyaa: /notify jechuun banuu, /mute jechuun cufuu.');
 }
@@ -377,13 +377,30 @@ async function answerPoll(pollId: string, userId: number, optionIds: number[], f
   await sendText(Number(p.chatId || userId), `📈 Quiz result recorded.\nXP: ${p.xp || 0} · Streak: ${p.streak || 0} days`);
 }
 async function sendAiTutor(chatId: number, prompt: string, telegramId: number) {
-  if (!process.env.GEMINI_API_KEY) { await sendText(chatId, 'AI Tutor yeroo ammaa hin qindaa’in. Admin GEMINI_API_KEY qindeessuu qaba.'); return; }
+  if (!process.env.GEMINI_API_KEY) { await sendText(chatId, '🤖 AI Tutor yeroo ammaa hin qindaa’in. Admin GEMINI_API_KEY qindeessuu qaba.'); return; }
   if (prompt.length < 3 || prompt.length > 1500) { await sendText(chatId, 'Gaaffii 3 hanga 1500 characters barreessi. Fakkeenya: /ask Explain photosynthesis.'); return; }
   const p = await getStudentProfile(telegramId);
+  const subject = SUBJECTS.find((item) => item.id === p.subject)?.label || p.subject || 'General';
+  const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
   try {
-    const result = await tutor.interactions.create({ model: 'gemini-helium', input: `Student grade: ${p.grade || 'unknown'}\nSubject: ${p.subject || 'General'}\nQuestion: ${prompt}`, system_instruction: 'You are EthioEduPrep AI Tutor. Answer educational questions accurately and step by step. Use concise Afaan Oromoo unless the student clearly asks in another language. Never invent official Ethiopian exam facts.', generation_config: { thinking_level: 'low' }, store: false });
-    await sendText(chatId, `🤖 AI Tutor\n\n${(result.output_text || 'Amma deebii argachuu hin dandeenye.').slice(0, 3600)}`);
-  } catch (error) { console.error('Telegram AI tutor failed:', error); await sendText(chatId, 'AI Tutor waliin wal qunnamuun hin milkoofne. Booda irra deebi’i.'); }
+    const result = await tutor.interactions.create({
+      model,
+      input: `Student grade: ${p.grade || 'not specified'}\nStream: ${p.stream || 'not specified'}\nSubject: ${subject}\nStudent question: ${prompt}`,
+      system_instruction: [
+        'You are EthioEduPrep, a patient and accurate tutor for Ethiopian secondary-school students.',
+        'Teach rather than merely give the final answer. Start with a clear direct answer, then explain the idea in small numbered steps.',
+        'Use Afaan Oromoo by default; if the student asks in English, answer in English. Keep important technical terms in English where useful.',
+        'Use a simple relevant example and, when useful, finish with one short practice question and its answer hidden behind a clear prompt.',
+        'Adapt depth to the student grade and subject. Correct misconceptions respectfully.',
+        'Never fabricate official exam questions, curriculum rules, citations, or facts. If unsure, say so and explain what needs verification.',
+        'Keep the response readable on Telegram and under about 3000 characters.'
+      ].join(' '),
+      generation_config: { thinking_level: 'low', max_output_tokens: 900 },
+      store: false,
+    });
+    const answer = typeof result.output_text === 'string' ? result.output_text.trim() : '';
+    await sendText(chatId, `🤖 ETHIOPREP AI TUTOR\n📚 ${subject} · Grade ${p.grade || '—'}\n\n${(answer || 'Amma deebii argachuu hin dandeenye. Gaaffii kee irra deebi’i.').slice(0, 3600)}\n\n💡 Gaaffii biraa: /ask [gaaffii kee]`);
+  } catch (error) { console.error('Telegram AI tutor failed:', error); await sendText(chatId, 'AI Tutor waliin wal qunnamuun hin milkoofne. API key, model fi Gemini quota ilaali; booda irra deebi’i.'); }
 }
 async function sendLeaderboard(chatId: number) {
   const snapshot = await database().collection('leaderboards')
@@ -399,6 +416,50 @@ async function sendLeaderboard(chatId: number) {
     return `${index + 1}. ${name} — ${points} XP`;
   });
   await sendText(chatId, `🥇 Top 10 Leaderboard\n\n${lines.join('\n')}\n\nQabxiin kun galmee platform irraa fudhatame.`);
+}
+async function sendStudentDashboard(chatId: number, telegramId: number) {
+  const p = await getStudentProfile(telegramId);
+  const xp = Math.max(0, Number(p.xp || 0));
+  const level = Math.floor(xp / 250) + 1;
+  const inLevel = xp % 250;
+  const attempts = Math.max(0, Number(p.quizAttempts || 0));
+  const correct = Math.max(0, Math.min(attempts, Number(p.quizCorrect || 0)));
+  const accuracy = attempts ? Math.round((correct / attempts) * 100) : 0;
+  const filled = Math.min(10, Math.floor(inLevel / 25));
+  const bar = '▰'.repeat(filled) + '▱'.repeat(10 - filled);
+  const board = await database().collection('leaderboards').orderBy('points', 'desc').limit(100).get();
+  const rankIndex = board.docs.findIndex((doc) => doc.id === String(telegramId));
+  const rank = rankIndex >= 0 ? `#${rankIndex + 1} of ${board.size}` : 'Not ranked yet';
+  const stream = p.stream === 'natural' ? 'Natural Science' : p.stream === 'social' ? 'Social Science' : p.stream === 'both' ? 'Both' : 'Not selected';
+  const subject = SUBJECTS.find((item) => item.id === p.subject)?.label || p.subject || 'Not selected';
+  const message = [
+    '🎓 MY STUDENT DASHBOARD',
+    '━━━━━━━━━━━━━━━━━━',
+    `⭐ Total XP: ${xp}`,
+    `🏅 Level: ${level}  ·  ${inLevel}/250 XP to next level`,
+    `${bar}`,
+    '',
+    `🔥 Current streak: ${Math.max(0, Number(p.streak || 0))} days`,
+    `🏆 Best streak: ${Math.max(0, Number(p.bestStreak || 0))} days`,
+    `📝 Quiz attempts: ${attempts}`,
+    `✅ Correct answers: ${correct}`,
+    `🎯 Practice accuracy: ${accuracy}%`,
+    `🥇 Leaderboard rank: ${rank}`,
+    '',
+    '📚 LEARNING PROFILE',
+    `Grade: ${p.grade || 'Not selected'}`,
+    `Stream: ${stream}`,
+    `Subject: ${subject}`,
+    '',
+    attempts ? 'Keep practising: review incorrect answers and improve your accuracy.' : 'Start your first quiz to build your learning progress.',
+    '',
+    'This is practice progress from this Telegram bot, not an official exam score.'
+  ].join('\n');
+  await sendText(chatId, message, { inline_keyboard: [
+    [{ text: '🚀 Start a Quiz', callback_data: 'action:quiz' }, { text: '📊 Exam Readiness', callback_data: 'action:readiness' }],
+    [{ text: '🏆 Full Leaderboard', callback_data: 'action:leaderboard' }],
+    [{ text: '⬅️ Student Hub', callback_data: 'menu:home' }]
+  ] });
 }
 
 router.get('/config', (_req: Request, res: Response) => {
@@ -474,7 +535,7 @@ router.post('/webhook', async (req: Request, res: Response) => {
       await sendLeaderboard(chatId);
     } else if (cmd === '/readiness') {
       await sendReadiness(chatId, telegramId);
-    } else if (cmd === '/ask' || cmd === '/tutor') {
+    } else if (cmd === '/ask' || cmd === '/tutor' || cmd === '/teach' || cmd === '/lesson') {
       await sendAiTutor(chatId, rawText.replace(/^\/\w+\s*/, ''), telegramId);
     } else if (cmd === '/notify') {
       await saveStudentProfile(telegramId, { notificationsEnabled: true }, firstName);
