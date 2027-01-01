@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, feat/telegram-all-in-one-learning-hub, feat/manual-payment-only]
+    branches: [main, feat/telegram-all-in-one-learning-hub, feat/manual-payment-only, feat/euee-verified-question-bank]
 
 permissions:
   contents: read
