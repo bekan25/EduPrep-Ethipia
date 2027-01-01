@@ -15,13 +15,21 @@ const questionSchema = z.object({
   topic: z.string().min(1).max(160),
   difficulty: z.enum(['easy', 'medium', 'hard']),
   questionType: z.enum(['mcq', 'true_false', 'numerical']),
+  gradeLevel: z.union([z.literal(9), z.literal(10), z.literal(11), z.literal(12)]).optional(),
   promptEn: z.string().min(8).max(1500),
   promptOm: z.string().max(1500).optional(),
-  optionsEn: z.array(z.string().min(1).max(300)).length(4).optional(),
-  optionsOm: z.array(z.string().min(1).max(300)).length(4).optional(),
+  promptAm: z.string().max(1500).optional(),
+  optionsEn: z.array(z.string().min(1).max(300)).max(6).optional(),
+  optionsOm: z.array(z.string().min(1).max(300)).max(6).optional(),
+  optionsAm: z.array(z.string().min(1).max(300)).max(6).optional(),
   correctAnswer: z.string().min(1).max(200),
   explanationEn: z.string().min(8).max(1500),
   explanationOm: z.string().max(1500).optional(),
+  explanationAm: z.string().max(1500).optional(),
+  approvedLanguages: z.array(z.enum(['en', 'om', 'am'])).max(3).optional(),
+  sourceLabel: z.string().min(1).max(120).optional(),
+  verificationStatus: z.enum(['pending', 'verified', 'rejected']).optional(),
+  publicationStatus: z.enum(['draft', 'published']).optional(),
 }).superRefine((q, ctx) => {
   if (q.questionType === 'mcq' && (!q.optionsEn || q.optionsEn.length !== 4)) {
     ctx.addIssue({ code: 'custom', path: ['optionsEn'], message: 'MCQ requires four English options.' });
@@ -134,6 +142,82 @@ export function registerAdminQuestionBankRoutes(app: Express) {
     } catch (error) {
       console.error('Grade 10 question review/publish failed:', error);
       res.status(503).json({ error: 'Question could not be published.' });
+    }
+  });
+
+  app.post('/api/admin/question-bank/import-pack', verifyFirebaseToken, async (req: AuthenticatedRequest, res: Response) => {
+    if (!(await requireQuestionAdmin(req, res))) return;
+    const packSchema = z.object({ questions: z.array(questionSchema).min(1).max(350) });
+    const parsed = packSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid question pack.', details: parsed.error.issues.slice(0, 12) });
+      return;
+    }
+    const allowedSubjects = new Set(CURRICULUM_SUBJECT_CATALOG.filter((s) =>
+      s.active && s.grades && s.grades.length > 0 && s.stream !== 'general',
+    ).map((s) => s.id));
+    const invalid = parsed.data.questions.find((q) => !allowedSubjects.has(q.subjectId));
+    if (invalid) {
+      res.status(400).json({ error: 'Question contains a subject not enabled in the curriculum.', subjectId: invalid.subjectId });
+      return;
+    }
+    try {
+      const db = getQuestionDb();
+      const questions = parsed.data.questions;
+      const ids = questions.map((q, index) => q.id || `q-${q.subjectId}-${crypto.randomUUID().slice(0, 12)}-${index}`);
+      const refs = ids.map((id) => db.collection('questions').doc(id));
+      const existing = await Promise.all(refs.map((ref) => ref.get()));
+      if (existing.some((doc) => doc.exists)) {
+        res.status(409).json({ error: 'One or more question IDs already exist. Change the IDs or remove duplicates before uploading.' });
+        return;
+      }
+      const batch = db.batch();
+      questions.forEach((q, index) => {
+        const id = ids[index];
+        batch.create(refs[index], {
+          id,
+          sharedContentId: q.id || q.subjectId + '-' + id,
+          subjectId: q.subjectId,
+          ...(q.gradeLevel ? { gradeLevel: q.gradeLevel } : {}),
+          chapter: q.chapter,
+          topic: q.topic,
+          difficulty: q.difficulty,
+          questionType: q.questionType,
+          promptEn: q.promptEn,
+          ...(q.promptOm ? { promptOm: q.promptOm } : {}),
+          ...(q.promptAm ? { promptAm: q.promptAm } : {}),
+          ...(q.optionsEn ? { optionsEn: q.optionsEn } : {}),
+          ...(q.optionsOm ? { optionsOm: q.optionsOm } : {}),
+          ...(q.optionsAm ? { optionsAm: q.optionsAm } : {}),
+          correctAnswer: q.correctAnswer,
+          explanationEn: q.explanationEn,
+          ...(q.explanationOm ? { explanationOm: q.explanationOm } : {}),
+          ...(q.explanationAm ? { explanationAm: q.explanationAm } : {}),
+          approvedLanguages: q.approvedLanguages || ['en'],
+          sourceLabel: q.sourceLabel || 'Admin JSON Pack',
+          aiGenerated: false,
+          reviewStatus: 'verified',
+          verificationStatus: 'verified',
+          publicationStatus: 'published',
+          authorId: req.auth!.uid,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        });
+      });
+      await batch.commit();
+      await db.collection('auditLogs').add({
+        actorUid: req.auth!.uid,
+        actorRole: 'admin',
+        action: 'ADMIN_IMPORT_QUESTION_PACK',
+        targetType: 'question_batch',
+        targetId: ids[0],
+        summary: `Admin imported and published ${ids.length} question(s) through the secure question-pack API.`,
+        createdAt: new Date(),
+      });
+      res.status(201).json({ imported: ids.length, published: true });
+    } catch (error) {
+      console.error('Admin question pack import failed:', error);
+      res.status(503).json({ error: 'Question pack could not be saved to Firestore. Check the Preview Firebase service-account configuration.' });
     }
   });
 
