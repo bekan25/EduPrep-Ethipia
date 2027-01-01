@@ -132,7 +132,13 @@ async function handleCallback(q: NonNullable<Update['callback_query']>) {
     if (field === 'grade' && ['9','10','11','12'].includes(value)) await saveStudentProfile(id, { grade: Number(value) }, q.from.first_name);
     else if (field === 'stream' && ['natural','social','both'].includes(value)) await saveStudentProfile(id, { stream: value as StudentProfile['stream'], subject: '' }, q.from.first_name);
     else if (field === 'location' && ['ethiopia','abroad'].includes(value)) await saveStudentProfile(id, { location: value as StudentProfile['location'] }, q.from.first_name);
-    else if (field === 'subject' && SUBJECTS.some((s) => s.id === value)) await saveStudentProfile(id, { subject: value }, q.from.first_name);
+    else if (field === 'subject') {
+      const profile = await getStudentProfile(id);
+      const subject = SUBJECTS.find((s) => s.id === value);
+      const allowed = subject && (!profile.stream || profile.stream === 'both' || subject.stream === 'both' || subject.stream === profile.stream);
+      if (!allowed) { await sendText(chatId, 'Subject kun Stream kee waliin hin walsimu. /subject irra deebi’i.'); return; }
+      await saveStudentProfile(id, { subject: value }, q.from.first_name);
+    }
     else { await sendText(chatId, 'Filannoon sirrii miti. /profile fayyadami.'); return; }
     await sendText(chatId, '✅ Filannoon kee Firestore keessatti olkaa’ame.');
     await showMainMenu(chatId, id, q.from.first_name || 'Student');
