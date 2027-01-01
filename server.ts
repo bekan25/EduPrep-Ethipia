@@ -241,6 +241,11 @@ app.get('/api/questions/:questionId/answer', verifyFirebaseToken, async (req: Au
     return;
   }
   try {
+    const activeSession = await getActiveExamSessionForUser(uid);
+    if (activeSession?.questions.some((item) => item.id === questionId)) {
+      res.status(409).json({ error: 'Answers are unavailable while this question belongs to an active examination.' });
+      return;
+    }
     const question = await loadPublishedQuestionById(questionId);
     if (!question) {
       res.status(404).json({ error: 'Published question not found.' });
