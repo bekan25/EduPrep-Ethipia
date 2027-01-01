@@ -17,21 +17,21 @@ const router = Router();
 
 const BOT_TEXT: Record<Language, Record<string, string>> = {
   om: {
-    welcome: 'Baga nagaan dhuftan', help: t.help,
+    welcome: 'Baga nagaan dhuftan', help: 'Command hin beekamne. /help ilaali.',
     quiz: '📝 Daily Quiz — gaaffii guyyaa har’aa. Deebii kee filadhu; ibsi sirrii poll keessatti ni mul’ata.',
     noQuestions: 'Gaaffiin mirkanaa’ee maxxanfame ammaaf hin jiru. Admin qabiyyee haaraa yeroo maxxansu deebi’i.',
     challenge: '🏆 Weekly Challenge', noChallenge: 'Weekly Challenge qopheessuuf gaaffiin mirkanaa’e hin jiru.',
     notes: '📚 Study Notes', noNotes: '📚 Study Notes: barreeffamni mirkanaa’e ammaaf hin jiru. Admin resources maxxansuu qaba.',
     tips: '💡 Exam Tips', leaderboard: '🥇 Top 10 Leaderboard', noLeaderboard: '🥇 Leaderboard: qabxiin barattootaa ammaaf hin galmoofne.',
-    answerUsage: t.answerUsage,
-    answerMissing: t.answerMissing,
+    answerUsage: 'Fakkeenya: /answer question_id. ID gaaffii maxxanfame fayyadami.',
+    answerMissing: 'Gaaffiin kun hin argamne ykn hin mirkanoofne.',
     answerTitle: '📖 Answer & Explanation', correct: 'Deebii', explanation: 'Ibsa', source: 'Madda',
     languagePrompt: 'Afaan filadhu: /language om, /language am, ykn /language en.',
     languageSaved: 'Afaan kee Afaan Oromoo ta’eera.', languageSavedAm: 'ቋንቋዎ ወደ አማርኛ ተቀይሯል።',
     languageSavedEn: 'Your language is now English.', languageInvalid: 'Afaan sirrii filadhu: om, am, ykn en.',
     appLink: 'Open EthioEduPrep', channel: 'Official Channel', group: 'Student Group',
     linkUse: 'Linkii armaan gadii fayyadami.', linkMissing: 'Linkiin kun environment keessatti hin qindaa’in.',
-    error: t.error,
+    error: 'Rakkoon yeroo gabaabaa uumame. Maaloo irra deebi’i.',
   },
   am: {
     welcome: 'ወደ EthioEduPrep እንኳን በደህና መጡ', help: 'ያልታወቀ ትዕዛዝ ነው። /help ይመልከቱ።',
@@ -270,7 +270,9 @@ router.post('/webhook', async (req: Request, res: Response) => {
   if (!chatId || !rawText.startsWith('/')) { res.sendStatus(200); return; }
 
   const cmd = rawText.split(/\s+/, 1)[0].split('@')[0].toLowerCase();
-  const firstName = (message?.from?.first_name || 'student').slice(0, 60);\n  const language = await getLanguage(message?.from?.id);\n  const t = BOT_TEXT[language];
+  const firstName = (message?.from?.first_name || 'student').slice(0, 60);
+  const language = await getLanguage(message?.from?.id);
+  const t = BOT_TEXT[language];
   const username = (process.env.TELEGRAM_BOT_USERNAME || '').replace(/^@/, '');
   const botUrl = username ? `https://t.me/${username}` : null;
   const channel = httpsUrl(process.env.TELEGRAM_CHANNEL_URL);
@@ -283,9 +285,17 @@ router.post('/webhook', async (req: Request, res: Response) => {
   if (group) buttons.push([{ text: '👥 Student Group', url: group }]);
 
   try {
-    if (cmd === '/language' || cmd === '/lang') {\n      const requested = rawText.split(/\\s+/)[1]?.toLowerCase();\n      if (requested !== 'om' && requested !== 'am' && requested !== 'en') {\n        await sendText(chatId, t.languagePrompt);\n      } else {\n        try { await saveLanguage(message?.from?.id, requested); await sendText(chatId, BOT_TEXT[requested].languageSaved); }\n        catch { await sendText(chatId, t.error); }\n      }\n    } else if (cmd === '/start' || cmd === '/help') {
+    if (cmd === '/language' || cmd === '/lang') {
+      const requested = rawText.split(/\s+/)[1]?.toLowerCase();
+      if (requested !== 'om' && requested !== 'am' && requested !== 'en') {
+        await sendText(chatId, t.languagePrompt);
+      } else {
+        await saveLanguage(message?.from?.id, requested);
+        await sendText(chatId, BOT_TEXT[requested].languageSaved);
+      }
+    } else if (cmd === '/start' || cmd === '/help') {
       await sendText(chatId,
-        `Akkam ${firstName}! Baga gara EthioEduPrep dhuftan.\n\n📝 /quiz — Daily Quiz\n📖 /answer ID — deebii fi ibsa gaaffii\n📚 /notes — Study Notes\n💡 /tips — Exam Tips\n🏆 /challenge — Weekly Challenge\n🥇 /leaderboard — Top 10\n\nGaaffileen quiz adminiin mirkanaa’an qofa.`,
+        `${t.welcome}, ${firstName}!\n\n📝 /quiz — Daily Quiz\n📖 /answer ID — Answer & explanation\n📚 /notes — Study Notes\n💡 /tips — Exam Tips\n🏆 /challenge — Weekly Challenge\n🥇 /leaderboard — Top 10\n🌐 /language om|am|en — Change language\n\nOnly admin-verified questions are used.`,
         { inline_keyboard: buttons });
     } else if (cmd === '/quiz') {
       await sendDailyQuiz(chatId, language);
@@ -294,18 +304,18 @@ router.post('/webhook', async (req: Request, res: Response) => {
     } else if (cmd === '/notes') {
       await sendNotes(chatId, language);
     } else if (cmd === '/tips') {
-      await sendText(chatId, '💡 Exam Tips\n\n1. Gaaffii hunda of eeggannoodhaan dubbisi.\n2. Yeroo qormaataa qoodadhu; gaaffii tokko irratti yeroo hin fixin.\n3. Deebii filachuu dura filannoowwan hunda madaali.\n4. Gaaffilee dogoggorte irra deebi’ii baradhu.\n5. Hirriba gahaa fi boqonnaa qormaata dura argadhu.');
+      await sendText(chatId, `${t.tips}\n\n1. Read each question carefully.\n2. Manage your exam time.\n3. Compare all options before answering.\n4. Review questions you missed.\n5. Get enough rest before the exam.`);
     } else if (cmd === '/leaderboard') {
       await sendLeaderboard(chatId, language);
     } else if (cmd === '/answer') {
       const id = rawText.split(/\s+/)[1]?.trim();
       if (!id || !/^[a-zA-Z0-9_-]{1,128}$/.test(id)) {
-        await sendText(chatId, 'Fakkeenya: /answer question_id. ID gaaffii adminiin maxxanfame fayyadami.');
+        await sendText(chatId, t.answerUsage);
       } else {
         const snap = await database().collection('questions').doc(id).get();
         const q = snap.exists ? snap.data() as QuestionDoc : undefined;
-        if (!q || !validQuestion(q)) await sendText(chatId, 'Gaaffiin kun hin argamne ykn hin mirkanoofne.');
-        else await sendText(chatId, `📖 Answer & Explanation\n\n${q.promptOm || q.promptEn}\n\nDeebii: ${q.correctAnswer}\n\nIbsa: ${q.explanationOm || q.explanationEn}\n\nSource: ${q.sourceLabel || 'Reviewed learning material'}`);
+        if (!q || !validQuestion(q)) await sendText(chatId, t.answerMissing);
+        else await sendText(chatId, `${t.answerTitle}\n\n${language === 'en' ? q.promptEn : q.promptOm || q.promptEn}\n\n${t.correct}: ${q.correctAnswer}\n\n${t.explanation}: ${language === 'en' ? q.explanationEn : q.explanationOm || q.explanationEn}\n\n${t.source}: ${q.sourceLabel || 'Reviewed learning material'}`);
       }
     } else if (cmd === '/app' || cmd === '/channel' || cmd === '/group') {
       const target = cmd === '/app' ? miniApp : cmd === '/channel' ? channel : group;
@@ -313,11 +323,11 @@ router.post('/webhook', async (req: Request, res: Response) => {
         inline_keyboard: target ? [[{ text: cmd === '/app' ? 'Open EthioEduPrep' : cmd === '/channel' ? 'Official Channel' : 'Student Group', url: target }]] : [],
       });
     } else {
-      await sendText(chatId, 'Command hin beekamne. /help ilaali.');
+      await sendText(chatId, t.help);
     }
   } catch (error) {
     console.error('Telegram learning command failed:', error);
-    await sendText(chatId, 'Rakkoon yeroo gabaabaa uumame. Maaloo irra deebi’i.');
+    await sendText(chatId, t.error);
   }
   res.sendStatus(200);
 });
