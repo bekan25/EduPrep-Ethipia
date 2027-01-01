@@ -59,13 +59,17 @@ The endpoint calls Telegram's `setWebhook` API and configures the secret-token h
 
 - Open the bot and send `/start`.
 - Test `/app`, `/channel`, `/group`, and `/help`.
-- Set Grade, Stream and Subject, then test `/quiz`; correct quiz answers award 10 XP and update streak and leaderboard data.
+- Set Grade, Stream and Subject, then test `/quiz`; correct quiz answers award 10 XP and update streak and leaderboard data. `/plan` returns a 60-minute study routine adapted to the student's grade, stream, subject, and recorded practice accuracy.
 - Test `/ask Explain photosynthesis` after configuring `GEMINI_API_KEY`.
-- Test `/readiness`, `/notify`, and `/mute`.
+- Test `/readiness`, `/plan`, `/dashboard`, `/notify`, and `/mute`.
 - Run the preview-only scheduled workflow manually and confirm it calls the daily quiz/reminder job endpoints.
 - Open the Community page in EthioEduPrep and confirm the configured links appear.
 - Open the Mini App from the bot and confirm the launch verification status appears.
 - Confirm Firebase sign-in still works in the Mini App.
+
+## 7. Preview scheduler (Addis Ababa time)
+
+The GitHub Actions workflow `telegram-preview-scheduler.yml` is preview-only. It dispatches the daily quiz at 06:00, a study reminder at 17:00, and the weekly leaderboard on Sunday at 18:00 (Africa/Addis_Ababa). The reminder includes direct buttons for the daily study plan and quiz. Add `TELEGRAM_JOB_SECRET` to the repository's Actions secrets before enabling scheduled runs. The workflow does not deploy or change production.
 
 ## Current scope and next step
 
