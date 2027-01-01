@@ -633,7 +633,7 @@ router.post('/jobs/:job', async (req: Request, res: Response) => {
       const telegramId = Number(profile.telegramId || doc.id);
       if (!Number.isFinite(chatId) || !Number.isFinite(telegramId)) continue;
       if (job === 'daily-quiz') await sendDailyQuiz(chatId, telegramId);
-      else if (job === 'daily-reminder') await sendText(chatId, '⏰ EthioEduPrep: yeroo barnootaa kee! Daily Quiz hojjedhu, mata-duree dadhabaa irra deebi’i, streak kee eegi.', menuKeyboard());
+      else if (job === 'daily-reminder') {\n        await sendText(chatId, '⏰ Yeroo barnootaa kee! Karoora guyyaa kee ilaali; daqiiqaa 60 shaakali.', { inline_keyboard: [[{ text: '📅 Open Daily Study Plan', callback_data: 'action:plan' }], [{ text: '🚀 Start Daily Quiz', callback_data: 'action:quiz' }]] });\n      }
       else await sendLeaderboard(chatId);
       sent += 1;
     }
