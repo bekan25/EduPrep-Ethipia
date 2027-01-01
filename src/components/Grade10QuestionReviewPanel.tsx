@@ -64,7 +64,7 @@ export function Grade10QuestionReviewPanel({ onPublished }: Props) {
 
   const publish = async (question: DraftQuestion) => {
     if (reviewNote.trim().length < 10) {
-      setError('Write a review note of at least 10 characters before publishing.');
+      setError('Write a review note (at least 10 characters). The button remains available; missing notes will show a clear validation message.');
       return;
     }
     setPublishingId(question.id); setNotice(''); setError('');
@@ -143,7 +143,7 @@ export function Grade10QuestionReviewPanel({ onPublished }: Props) {
                 <p><strong>Answer:</strong> {question.correctAnswer}</p>
                 <p className="mt-1 text-slate-600 dark:text-slate-300"><strong>Explanation:</strong> {question.explanationEn}</p>
               </div>
-              <button type="button" onClick={() => void publish(question)} disabled={publishingId !== null || reviewNote.trim().length < 10}
+              <button type="button" onClick={() => void publish(question)} disabled={publishingId !== null}
                 className="btn-neu-primary mt-3 inline-flex min-h-10 items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold disabled:opacity-50">
                 {publishingId === question.id ? <RefreshCw className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
                 {publishingId === question.id ? 'Publishing…' : 'Approve & Publish'}
