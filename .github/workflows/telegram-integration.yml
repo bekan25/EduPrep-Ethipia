@@ -2,7 +2,7 @@ name: Telegram integration validation
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, feat/telegram-all-in-one-learning-hub]
     paths:
       - '.github/workflows/**'
       - 'server.ts'
