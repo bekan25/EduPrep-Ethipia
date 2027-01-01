@@ -9,7 +9,7 @@ type Settings = { enabled: boolean; currency: string; plans: Plan[]; paymentMeth
 type Payment = {
   id: string; userId: string; email: string; provider?: string; planName: string; amount: number;
   currency: string; methodName: string; transactionId: string; receiptPath: string;
-  status: 'initiating' | 'pending' | 'approved' | 'rejected' | 'initiation_failed'; santimpayStatus?: string; reviewNote?: string;
+  status: 'pending' | 'approved' | 'rejected'; reviewNote?: string;
 };
 
 const EMPTY_SETTINGS: Settings = { enabled: true, currency: 'ETB', plans: [], paymentMethods: [] };
@@ -29,7 +29,6 @@ async function api(path: string, init: RequestInit = {}) {
 
 export function PaymentCenterView({ profile }: { profile: UserProfile }) {
   const [settings, setSettings] = useState<Settings>(EMPTY_SETTINGS);
-  const [santimpaySandboxEnabled, setSantimpaySandboxEnabled] = useState(false);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [planId, setPlanId] = useState('');
   const [methodId, setMethodId] = useState('');
@@ -52,7 +51,6 @@ export function PaymentCenterView({ profile }: { profile: UserProfile }) {
   const load = async () => {
     const config = await api('/api/payments/config');
     const next = (config.settings || EMPTY_SETTINGS) as Settings;
-    setSantimpaySandboxEnabled(config.santimpaySandboxEnabled === true);
     setSettings(next);
     setEnabled(next.enabled !== false);
     setMonthly(String(next.plans.find(p => p.id === 'monthly')?.amount ?? ''));
@@ -98,19 +96,6 @@ export function PaymentCenterView({ profile }: { profile: UserProfile }) {
     finally { setBusy(false); }
   };
 
-  const startSantimPayCheckout = async () => {
-    setBusy(true); setError(''); setNotice('');
-    try {
-      if (!planId) throw new Error('Choose a Premium plan first.');
-      const result = await api('/api/payments/santimpay/checkout', {
-        method: 'POST', body: JSON.stringify({ planId }),
-      });
-      if (typeof result.url !== 'string' || !result.url.startsWith('https://')) {
-        throw new Error('SantimPay did not return a valid secure checkout link.');
-      }
-      window.location.assign(result.url);
-    } catch (e) { setError(e instanceof Error ? e.message : 'Could not start SantimPay sandbox checkout.'); setBusy(false); }
-  };
 
   const saveSettings = async () => {
     setBusy(true); setError(''); setNotice('');
@@ -149,15 +134,6 @@ export function PaymentCenterView({ profile }: { profile: UserProfile }) {
     finally { setBusy(false); }
   };
 
-  const refreshSantimPayStatus = async (payment: Payment) => {
-    setBusy(true); setError(''); setNotice('');
-    try {
-      const result = await api(`/api/payments/santimpay/status/${payment.id}`, { method: 'POST', body: JSON.stringify({}) });
-      setNotice(`SantimPay status: ${result.providerStatus || result.status || 'pending'}`);
-      await load();
-    } catch (e) { setError(e instanceof Error ? e.message : 'Could not refresh payment status.'); }
-    finally { setBusy(false); }
-  };
 
   const openReceipt = async (payment: Payment) => {
     try {
@@ -233,7 +209,7 @@ export function PaymentCenterView({ profile }: { profile: UserProfile }) {
             </div>
           ))}
           {settings.paymentMethods.length === 0 && <p className="rounded-xl bg-amber-500/10 p-3 text-sm text-amber-700">Admin has not configured a payment account yet. Please check again later.</p>}
-          {settings.plans.length > 0 && (settings.paymentMethods.length > 0 || santimpaySandboxEnabled) && settings.enabled && (
+          {settings.plans.length > 0 && settings.paymentMethods.length > 0 && settings.enabled && (
             <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-4">
               <label className="block text-sm font-medium">Choose a plan<select value={planId} onChange={e => setPlanId(e.target.value)} className="neu-input mt-1 w-full rounded-lg p-2"><option value="">Select plan</option>{settings.plans.map(p => <option key={p.id} value={p.id}>{p.name} — {p.amount} ETB</option>)}</select></label>
               {settings.paymentMethods.filter(m => m.enabled).length > 0 && <>
@@ -243,16 +219,12 @@ export function PaymentCenterView({ profile }: { profile: UserProfile }) {
                 <button type="button" disabled={busy} onClick={() => void submitPayment()} className="btn-neu-primary min-h-11 rounded-xl px-5 text-sm font-semibold disabled:opacity-50">{busy ? 'Submitting…' : 'Submit manual payment receipt'}</button>
                 <p className="text-xs text-[var(--text-muted)]">Manual receipt does not activate Premium automatically. Admin checks the transaction first.</p>
               </>}
-              {santimpaySandboxEnabled && <div className="rounded-xl border border-sky-500/30 bg-sky-500/5 p-4">
-                <div className="font-semibold text-sm">SantimPay TEST checkout</div>
-                <p className="mt-1 text-xs text-[var(--text-muted)]">Sandbox only. No real money will be charged.</p>
-                <button type="button" disabled={busy || !planId} onClick={() => void startSantimPayCheckout()} className="mt-3 min-h-11 rounded-xl bg-sky-600 px-5 text-sm font-semibold text-white disabled:opacity-50">{busy ? 'Connecting…' : 'Continue to SantimPay TEST'}</button>
-              </div>}
+
             </div>
           )}
           <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
             <h3 className="font-semibold">Your payment history</h3>
-            {payments.length === 0 ? <p className="mt-2 text-sm text-[var(--text-muted)]">No payments submitted yet.</p> : payments.map(p => <div key={p.id} className="mt-3 flex flex-wrap justify-between gap-2 border-t border-[var(--border-subtle)] pt-3 text-sm"><span>{p.planName} · {p.amount} ETB · {p.provider === 'santimpay' ? 'SantimPay TEST' : p.methodName}</span><strong className={p.status === 'approved' ? 'text-emerald-600' : p.status === 'rejected' ? 'text-rose-600' : 'text-amber-600'}>{p.status === 'pending' && p.santimpayStatus ? p.santimpayStatus : p.status}</strong>{p.provider === 'santimpay' && ['pending','initiating'].includes(p.status) && <button type="button" disabled={busy} onClick={() => void refreshSantimPayStatus(p)} className="text-xs font-semibold text-sky-700 underline disabled:opacity-50">Refresh SantimPay status</button>}{p.reviewNote && <p className="w-full text-xs text-[var(--text-muted)]">{p.reviewNote}</p>}</div>)}
+            {payments.length === 0 ? <p className="mt-2 text-sm text-[var(--text-muted)]">No payments submitted yet.</p> : payments.map(p => <div key={p.id} className="mt-3 flex flex-wrap justify-between gap-2 border-t border-[var(--border-subtle)] pt-3 text-sm"><span>{p.planName} · {p.amount} ETB · {p.methodName}</span><strong className={p.status === 'approved' ? 'text-emerald-600' : p.status === 'rejected' ? 'text-rose-600' : 'text-amber-600'}>{p.status === 'pending' && p.santimpayStatus ? p.santimpayStatus : p.status}</strong>{p.reviewNote && <p className="w-full text-xs text-[var(--text-muted)]">{p.reviewNote}</p>}</div>)}
           </div>
         </div>
       )}
