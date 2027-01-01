@@ -97,6 +97,7 @@ function menuKeyboard() {
     [{ text: '📚 Choose Subject', callback_data: 'menu:subject' }, { text: '🌍 Location', callback_data: 'menu:location' }],
     [{ text: '🤖 AI Tutor', callback_data: 'action:tutor' }, { text: '📖 Study Materials', callback_data: 'action:notes' }],
     [{ text: '📈 My Dashboard', callback_data: 'action:dashboard' }, { text: '🏆 Leaderboard', callback_data: 'action:leaderboard' }],
+    [{ text: '📅 Daily Study Plan', callback_data: 'action:plan' }],
     [{ text: '📊 Exam Readiness', callback_data: 'action:readiness' }],
     [{ text: '🎯 Weekly Challenge', callback_data: 'action:challenge' }, { text: '💡 Exam Tips', callback_data: 'action:tips' }],
     [{ text: '🔔 Notification Settings', callback_data: 'action:notifications' }],
@@ -228,7 +229,8 @@ async function handleCallback(q: NonNullable<Update['callback_query']>) {
   else if (data === 'action:challenge') await sendWeeklyChallenge(chatId);
   else if (data === 'action:leaderboard') await sendLeaderboard(chatId);
   else if (data === 'action:tips') await sendExamTips(chatId);
-  else if (data === 'action:readiness') await sendReadiness(chatId, id);\n  else if (data === 'action:dashboard') await sendStudentDashboard(chatId, id);
+  else if (data === 'action:readiness') await sendReadiness(chatId, id);
+  else if (data === 'action:plan') await sendDailyStudyPlan(chatId, id);\n  else if (data === 'action:dashboard') await sendStudentDashboard(chatId, id);
   else if (data === 'action:tutor') await sendText(chatId, '🤖 AI Tutor\n\nGaaffii barnootaa kee barreessi:\n/ask Explain Newton’s second law\n/teach Photosynthesis\n/lesson Quadratic equations\n\nAfaan Oromoo fi English ni deeggara.');
   else if (data === 'action:notifications') await sendText(chatId, '🔔 Beeksisa guyyaa guyyaa: /notify jechuun banuu, /mute jechuun cufuu.');
 }
@@ -338,6 +340,46 @@ async function sendNotes(chatId: number) {
     return `${index + 1}. ${title} (${subject})\n${data.resourceUrl}`;
   });
   await sendText(chatId, `📚 Study Notes\n\n${lines.join('\n\n')}`);
+}
+async function sendDailyStudyPlan(chatId: number, telegramId: number) {
+  const p = await getStudentProfile(telegramId);
+  if (!p.grade || !p.stream || !p.subject) {
+    await sendText(chatId, '📅 Study Plan qopheessuuf dura Grade, Stream fi Subject filadhu.', menuKeyboard());
+    return;
+  }
+  const subject = SUBJECTS.find((item) => item.id === p.subject)?.label || p.subject;
+  const stream = p.stream === 'natural' ? 'Natural Science' : p.stream === 'social' ? 'Social Science' : 'Both streams';
+  const attempts = Math.max(0, Number(p.quizAttempts || 0));
+  const correct = Math.max(0, Number(p.quizCorrect || 0));
+  const accuracy = attempts ? Math.round((correct / attempts) * 100) : 0;
+  const focus = attempts >= 5 && accuracy < 60
+    ? 'Review incorrect answers and their explanations carefully.'
+    : attempts >= 5 && accuracy >= 80
+      ? 'Practise higher-level Apply and Analyze questions.'
+      : 'Build strong foundations and solve worked examples.';
+  const lines = [
+    '📅 YOUR DAILY STUDY PLAN',
+    '━━━━━━━━━━━━━━━━━━',
+    `🎓 Grade ${p.grade} · ${stream}`,
+    `📚 Subject: ${subject}`,
+    '',
+    '⏱️ 60-MINUTE STUDY SESSION',
+    '1. 10 min — Review the previous lesson.',
+    '2. 20 min — Learn one new concept.',
+    '3. 20 min — Solve practice questions.',
+    '4. 10 min — Check answers and record mistakes.',
+    '',
+    `🎯 Focus: ${focus}`,
+    `📈 Practice accuracy: ${attempts ? accuracy + '%' : 'No data yet — start a quiz.'}`,
+    '',
+    'Choose a regular study time and keep your daily routine.',
+    'This is a suggested practice plan, not an official exam timetable.'
+  ];
+  await sendText(chatId, lines.join('\\n'), { inline_keyboard: [
+    [{ text: '🚀 Start Daily Quiz', callback_data: 'action:quiz' }],
+    [{ text: '📊 My Dashboard', callback_data: 'action:dashboard' }],
+    [{ text: '⬅️ Student Hub', callback_data: 'menu:home' }]
+  ] });
 }
 async function sendReadiness(chatId: number, telegramId: number) {
   const p = await getStudentProfile(telegramId);
@@ -538,6 +580,8 @@ router.post('/webhook', async (req: Request, res: Response) => {
       await sendStudentDashboard(chatId, telegramId);
     } else if (cmd === '/readiness') {
       await sendReadiness(chatId, telegramId);
+    } else if (cmd === '/plan' || cmd === '/studyplan') {
+      await sendDailyStudyPlan(chatId, telegramId);
     } else if (cmd === '/ask' || cmd === '/tutor' || cmd === '/teach' || cmd === '/lesson') {
       await sendAiTutor(chatId, rawText.replace(/^\/\w+\s*/, ''), telegramId);
     } else if (cmd === '/notify') {
@@ -623,6 +667,7 @@ router.post('/webhook/register', async (req: Request, res: Response) => {
       { command: 'leaderboard', description: 'Top 10 barattootaa' },
       { command: 'ask', description: 'AI Tutor gaaffii gaafadhu' },
       { command: 'readiness', description: 'Qophii qormaataa kee ilaali' },
+      { command: 'plan', description: 'Daily study plan argadhu' },
       { command: 'notify', description: 'Daily reminder banuu' },
       { command: 'mute', description: 'Daily reminder cufuu' },
       { command: 'tips', description: 'Exam Tips argadhu' },
