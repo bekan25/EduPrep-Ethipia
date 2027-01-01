@@ -33,7 +33,33 @@ async function loadPublishedQuestionBank(grade: GradeLevel): Promise<QuestionIte
     loadVerifiedDiagnosticQuestions(grade, 'natural'),
     loadVerifiedDiagnosticQuestions(grade, 'social'),
   ]);
-  return [...new Map([...natural, ...social].map((question) => [question.id, question])).values()];
+  const verified = [...new Map([...natural, ...social].map((question) => [question.id, question])).values()];
+  if (verified.length > 0) return verified;
+
+  // The diagnostic loader also applies the active curriculum catalogue. Telegram
+  // may still serve an approved question whose subject is not yet in that
+  // catalogue, so retry the same grade directly while preserving publication,
+  // verification, review, answer, and content requirements.
+  const snapshot = await telegramDb()
+    .collection('questions')
+    .where('gradeLevel', '==', grade)
+    .limit(5000)
+    .get();
+  return snapshot.docs
+    .map((doc) => ({ ...doc.data(), id: doc.id }) as QuestionItem)
+    .filter((question) =>
+      question.gradeLevel === grade &&
+      typeof question.subjectId === 'string' &&
+      question.subjectId.trim().length > 0 &&
+      question.verificationStatus === 'verified' &&
+      question.publicationStatus === 'published' &&
+      question.reviewStatus !== 'rejected' &&
+      typeof question.correctAnswer === 'string' &&
+      question.correctAnswer.trim().length > 0 &&
+      typeof question.promptEn === 'string' &&
+      question.promptEn.trim().length > 0 &&
+      ['mcq', 'true_false', 'numerical'].includes(question.questionType),
+    );
 }
 const API_BASE = 'https://api.telegram.org';
 const messageWindows = new Map<string, { startedAt: number; count: number; warnedAt: number; lastTextHash: string; lastTextAt: number }>();
