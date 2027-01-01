@@ -121,7 +121,7 @@ async function showProfileMenu(chatId: number, id: number, section: string) {
 }
 async function showMainMenu(chatId: number, id: number, name: string) {
   const p = await getStudentProfile(id);
-  const studentName = name.replace(/[\\r\\n]/g, ' ').trim().slice(0, 45) || 'Student';
+  const studentName = name.replace(/[\r\n]/g, ' ').trim().slice(0, 45) || 'Student';
   const xp = Math.max(0, Number(p.xp || 0));
   const streak = Math.max(0, Number(p.streak || 0));
   const level = Math.floor(xp / 250) + 1;
@@ -157,7 +157,7 @@ async function showMainMenu(chatId: number, id: number, name: string) {
     '━━━━━━━━━━━━━━━━━━━━',
     'Choose an option below • Filannoo kee gadii keessaa filadhu.',
     'Help: /help  |  Profile: /profile',
-  ].join('\\n');
+  ].join('\n');
   await sendText(chatId, message, menuKeyboard());
 }
 async function sendExamTips(chatId: number) {
