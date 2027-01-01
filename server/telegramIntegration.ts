@@ -71,11 +71,15 @@ async function sendText(chatId: number, text: string, replyMarkup?: Record<strin
 
 type StudentProfile = { grade?: number; subject?: string; stream?: 'natural' | 'social' | 'both'; location?: 'ethiopia' | 'abroad'; chatId?: number; notificationsEnabled?: boolean; xp?: number; streak?: number; bestStreak?: number; lastActiveDate?: string; quizAttempts?: number; quizCorrect?: number };
 const SUBJECTS = [
-  { id: 'math', label: 'Mathematics', stream: 'both' }, { id: 'physics', label: 'Physics', stream: 'natural' },
-  { id: 'chemistry', label: 'Chemistry', stream: 'natural' }, { id: 'biology', label: 'Biology', stream: 'natural' },
-  { id: 'english', label: 'English', stream: 'both' }, { id: 'aptitude', label: 'Aptitude', stream: 'both' },
-  { id: 'history', label: 'History', stream: 'social' }, { id: 'geography', label: 'Geography', stream: 'social' },
-  { id: 'economics', label: 'Economics', stream: 'social' }, { id: 'civics', label: 'Civics', stream: 'social' },
+  { id: 'english', label: 'English', stream: 'both' },
+  { id: 'math', label: 'Mathematics', stream: 'both' },
+  { id: 'sat', label: 'SAT', stream: 'both' },
+  { id: 'biology', label: 'Biology', stream: 'natural' },
+  { id: 'chemistry', label: 'Chemistry', stream: 'natural' },
+  { id: 'physics', label: 'Physics', stream: 'natural' },
+  { id: 'geography', label: 'Geography', stream: 'social' },
+  { id: 'history', label: 'History', stream: 'social' },
+  { id: 'economics', label: 'Economics', stream: 'social' },
 ] as const;
 async function getStudentProfile(id: number): Promise<StudentProfile> {
   const snap = await database().collection('telegramStudents').doc(String(id)).get();
@@ -288,9 +292,12 @@ async function sendDailyQuiz(chatId: number, telegramId?: number) {
       const q = data as QuestionDoc & { grade?: number };
       const grade = q.gradeLevel == null && q.grade == null ? undefined : Number(q.gradeLevel ?? q.grade);
       const subject = String(q.subjectId || '').toLowerCase();
-      const natural = ['math','physics','chemistry','biology'];
-      const social = ['history','geography','economics','civics'];
-      const streamOk = p.stream === 'both' || (p.stream === 'natural' && (natural.includes(subject) || ['english','aptitude'].includes(subject))) || (p.stream === 'social' && (social.includes(subject) || ['english','aptitude'].includes(subject)));
+      const common = ['english', 'math', 'sat'];
+      const natural = ['biology', 'chemistry', 'physics'];
+      const social = ['geography', 'history', 'economics'];
+      const streamOk = p.stream === 'both'
+        || (p.stream === 'natural' && (natural.includes(subject) || common.includes(subject)))
+        || (p.stream === 'social' && (social.includes(subject) || common.includes(subject)));
       return (grade == null || grade === p.grade) && subject === p.subject && streamOk;
     });
   }
