@@ -10,9 +10,10 @@ import { CURRICULUM_SUBJECT_CATALOG } from '../src/shared/curriculum.ts';
 const BOOTSTRAP_ADMIN_EMAIL = 'derejesolomon363@gmail.com';
 const questionSchema = z.object({
   id: z.string().min(1).max(120).optional(),
-  subjectId: z.string().min(2).max(40),
+  subjectId: z.string().min(2).max(64),
+  sharedContentId: z.string().min(1).max(80).optional(),
   chapter: z.string().min(1).max(120),
-  topic: z.string().min(1).max(160),
+  topic: z.string().min(1).max(120),
   difficulty: z.enum(['easy', 'medium', 'hard']),
   questionType: z.enum(['mcq', 'true_false', 'numerical']),
   gradeLevel: z.union([z.literal(9), z.literal(10), z.literal(11), z.literal(12)]).optional(),
@@ -22,7 +23,7 @@ const questionSchema = z.object({
   optionsEn: z.array(z.string().min(1).max(300)).max(6).optional(),
   optionsOm: z.array(z.string().min(1).max(300)).max(6).optional(),
   optionsAm: z.array(z.string().min(1).max(300)).max(6).optional(),
-  correctAnswer: z.string().min(1).max(200),
+  correctAnswer: z.string().min(1).max(120),
   explanationEn: z.string().min(8).max(1500),
   explanationOm: z.string().max(1500).optional(),
   explanationAm: z.string().max(1500).optional(),
@@ -176,7 +177,7 @@ export function registerAdminQuestionBankRoutes(app: Express) {
         const id = ids[index];
         batch.create(refs[index], {
           id,
-          sharedContentId: q.id || q.subjectId + '-' + id,
+          sharedContentId: q.sharedContentId || q.id || q.subjectId + '-' + id,
           subjectId: q.subjectId,
           ...(q.gradeLevel ? { gradeLevel: q.gradeLevel } : {}),
           chapter: q.chapter,
