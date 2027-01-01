@@ -24,7 +24,7 @@ import {
   saveOfflinePack,
   type OfflinePackRecord,
 } from '../lib/offlineCache.ts';
-import { getLocalizedField, SAMPLE_QUESTIONS } from '../shared/curriculum.ts';
+import { getLocalizedField } from '../shared/curriculum.ts';
 import type {
   ExamCatalogItem,
   ExamResultPayload,
@@ -399,28 +399,40 @@ export function ExamCenterView({
     }
   }, [microQuizRequest, handleStartMicroQuiz, onClearMicroQuizRequest]);
 
-  const toggleExamOfflineCache = (exam: ExamCatalogItem) => {
+  const toggleExamOfflineCache = async (exam: ExamCatalogItem) => {
     const key = `exam:${exam.id}`;
     if (offlinePacks[key]) {
       setOfflinePacks(removeOfflinePack(key));
       return;
     }
-    const questions =
-      exam.subjectId === 'all'
-        ? SAMPLE_QUESTIONS.slice(0, exam.questionCount)
-        : SAMPLE_QUESTIONS.filter((q) => q.subjectId === exam.subjectId);
-    const sizeKb = Math.max(24, Math.round(JSON.stringify(questions).length / 1024) + 12);
-    setOfflinePacks(
-      saveOfflinePack({
-        id: key,
-        type: 'exam',
-        title: exam.titleEn,
-        itemCount: questions.length,
-        sizeKb,
-        downloadedAtIso: new Date().toISOString(),
-        questions,
-      }),
-    );
+    try {
+      const params = new URLSearchParams({
+        examId: exam.id,
+        gradeLevel: String(profile.gradeLevel ?? 12),
+        stream: profile.stream,
+      });
+      const response = await apiFetch(`/api/exams/offline-pack?${params.toString()}`);
+      const payload = (await response.json()) as { questions?: import('../shared/types.ts').PublicExamQuestion[]; error?: string };
+      if (!response.ok || !payload.questions?.length) {
+        setErrorMsg(payload.error || 'Could not download this offline examination pack.');
+        return;
+      }
+      const questions = payload.questions;
+      const sizeKb = Math.max(24, Math.round(JSON.stringify(questions).length / 1024) + 12);
+      setOfflinePacks(
+        saveOfflinePack({
+          id: key,
+          type: 'exam',
+          title: exam.titleEn,
+          itemCount: questions.length,
+          sizeKb,
+          downloadedAtIso: new Date().toISOString(),
+          questions,
+        }),
+      );
+    } catch {
+      setErrorMsg('Could not connect to download the offline examination pack.');
+    }
   };
 
   // Distraction-Free Active CBT Examination UI
@@ -926,7 +938,6 @@ export function ExamCenterView({
                   className="mt-4"
                   leftIcon={<Sparkles className="h-3.5 w-3.5" aria-hidden="true" />}
                   onClick={() => {
-                    const source = SAMPLE_QUESTIONS.find((s) => s.id === rev.id);
                     setDrawerQuestion({
                       promptEn: rev.promptEn,
                       promptOm: rev.promptOm,
@@ -939,9 +950,6 @@ export function ExamCenterView({
                       explanationEn: rev.explanationEn,
                       explanationOm: rev.explanationOm,
                       explanationAm: rev.explanationAm,
-                      whyWrongEn: source?.whyWrongEn,
-                      whyWrongOm: source?.whyWrongOm,
-                      whyWrongAm: source?.whyWrongAm,
                       subjectId: rev.subjectId,
                       topic: rev.topic,
                       approvedLanguages: rev.approvedLanguages,
