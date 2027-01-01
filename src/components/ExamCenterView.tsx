@@ -386,7 +386,7 @@ export function ExamCenterView({
   }, [microQuizRequest, handleStartMicroQuiz, onClearMicroQuizRequest]);
 
   const toggleExamOfflineCache = (exam: ExamCatalogItem) => {
-    const key = `exam:${exam.id}`;
+    const key = `exam:verified:v1:${exam.id}`;
     if (offlinePacks[key]) {
       setOfflinePacks(removeOfflinePack(key));
       return;
@@ -971,7 +971,7 @@ export function ExamCenterView({
             const title =
               lang === 'om' ? exam.titleOm : lang === 'am' ? exam.titleAm : exam.titleEn;
             const mins = Math.round(exam.durationSeconds / 60);
-            const isCached = Boolean(offlinePacks[`exam:${exam.id}`]);
+            const isCached = Boolean(offlinePacks[`exam:verified:v1:${exam.id}`]);
             return (
               <Card key={exam.id} variant="interactive" padding="lg" className="flex flex-col justify-between">
                 <div>
@@ -990,6 +990,7 @@ export function ExamCenterView({
                   <Button
                     size="sm"
                     variant="secondary"
+                    disabled={!isCached}
                     onClick={() => toggleExamOfflineCache(exam)}
                     leftIcon={
                       isCached ? (
