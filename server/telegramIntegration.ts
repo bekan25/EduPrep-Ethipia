@@ -3,9 +3,12 @@ import { Buffer } from 'node:buffer';
 import { Router, type Request, type Response } from 'express';
 import { getApp, getApps } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
+import { GoogleGenAI } from '@google/genai';
+
+const tutor = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || '' });
 
 type Button = { text: string; url: string } | { text: string; web_app: { url: string } };
-type Update = { message?: { text?: string; chat: { id: number }; from?: { id?: number; first_name?: string } }; callback_query?: { id: string; data?: string; from: { id: number; first_name?: string }; message?: { chat: { id: number } } } };
+type Update = { message?: { text?: string; chat: { id: number }; from?: { id?: number; first_name?: string } }; callback_query?: { id: string; data?: string; from: { id: number; first_name?: string }; message?: { chat: { id: number } } }; poll_answer?: { poll_id: string; user: { id: number; first_name?: string }; option_ids: number[] } };
 type QuestionDoc = {
   promptEn?: string; promptOm?: string; optionsEn?: string[]; optionsOm?: string[];
   correctAnswer?: string; explanationEn?: string; explanationOm?: string;
@@ -66,7 +69,7 @@ async function sendText(chatId: number, text: string, replyMarkup?: Record<strin
   });
 }
 
-type StudentProfile = { grade?: number; subject?: string; stream?: 'natural' | 'social' | 'both'; location?: 'ethiopia' | 'abroad' };
+type StudentProfile = { grade?: number; subject?: string; stream?: 'natural' | 'social' | 'both'; location?: 'ethiopia' | 'abroad'; chatId?: number; notificationsEnabled?: boolean; xp?: number; streak?: number; bestStreak?: number; lastActiveDate?: string; quizAttempts?: number; quizCorrect?: number };
 const SUBJECTS = [
   { id: 'math', label: 'Mathematics', stream: 'both' }, { id: 'physics', label: 'Physics', stream: 'natural' },
   { id: 'chemistry', label: 'Chemistry', stream: 'natural' }, { id: 'biology', label: 'Biology', stream: 'natural' },
@@ -90,6 +93,8 @@ function menuKeyboard() {
     [{ text: '📝 Daily Quiz', callback_data: 'action:quiz' }, { text: '📖 Study Notes', callback_data: 'action:notes' }],
     [{ text: '🏆 Weekly Challenge', callback_data: 'action:challenge' }, { text: '🥇 Leaderboard', callback_data: 'action:leaderboard' }],
     [{ text: '💡 Exam Tips', callback_data: 'action:tips' }],
+    [{ text: '🤖 AI Tutor', callback_data: 'action:tutor' }, { text: '📊 Exam Readiness', callback_data: 'action:readiness' }],
+    [{ text: '🔔 Notifications', callback_data: 'action:notifications' }],
   ] };
 }
 async function showProfileMenu(chatId: number, id: number, section: string) {
@@ -149,6 +154,9 @@ async function handleCallback(q: NonNullable<Update['callback_query']>) {
   else if (data === 'action:challenge') await sendWeeklyChallenge(chatId);
   else if (data === 'action:leaderboard') await sendLeaderboard(chatId);
   else if (data === 'action:tips') await sendExamTips(chatId);
+  else if (data === 'action:readiness') await sendReadiness(chatId, id);
+  else if (data === 'action:tutor') await sendText(chatId, '🤖 AI Tutor fayyadamuuf /ask gaaffii kee barreessi. Fakkeenya: /ask Explain Newton’s second law.');
+  else if (data === 'action:notifications') await sendText(chatId, '🔔 Beeksisa guyyaa guyyaa: /notify jechuun banuu, /mute jechuun cufuu.');
 }
 
 function validQuestion(data: QuestionDoc): boolean {
@@ -187,7 +195,7 @@ async function sendQuiz(chatId: number, item: { id: string; data: QuestionDoc })
     return;
   }
   const prompt = q.promptOm?.trim() ? `${q.promptOm}\n\n${q.promptEn}` : q.promptEn!;
-  await api('sendPoll', {
+  const sent = await api<{ poll: { id: string } }>('sendPoll', {
     chat_id: chatId,
     question: prompt.slice(0, 290),
     options: options.map((value) => value.slice(0, 100)),
@@ -196,6 +204,8 @@ async function sendQuiz(chatId: number, item: { id: string; data: QuestionDoc })
     explanation: (q.explanationOm?.trim() ? `${q.explanationOm}\n\n${q.explanationEn}` : q.explanationEn!).slice(0, 190),
     is_anonymous: false,
   });
+  const pollId = sent?.poll?.id;
+  if (pollId) await database().collection('telegramQuizPolls').doc(pollId).set({ questionId: item.id, correctOptionId: correct, createdAt: new Date().toISOString() });
 }
 async function sendDailyQuiz(chatId: number, telegramId?: number) {
   let items = await publishedQuestions(50);
@@ -252,6 +262,53 @@ async function sendNotes(chatId: number) {
   });
   await sendText(chatId, `📚 Study Notes\n\n${lines.join('\n\n')}`);
 }
+async function sendReadiness(chatId: number, telegramId: number) {
+  const p = await getStudentProfile(telegramId);
+  const attempts = Math.max(0, Number(p.quizAttempts || 0));
+  const correct = Math.max(0, Math.min(attempts, Number(p.quizCorrect || 0)));
+  const score = attempts ? Math.round((correct / attempts) * 100) : 0;
+  const label = attempts < 10 ? 'Data gahaan hin jiru — shaakala dabalataa godhi.' : score >= 80 ? 'Qophaa’ummaa gaarii.' : score >= 60 ? 'Giddu galeessa — mata-duree dadhabaa irra deebi’i.' : 'Shaakala dabalataa barbaachisa.';
+  await sendText(chatId, `📊 Exam Readiness (practice estimate)\n\n🎓 Grade: ${p.grade || 'Not set'}\n📚 Subject: ${p.subject || 'Not set'}\n📝 Attempts: ${attempts}\n✅ Correct: ${correct}\n🎯 Practice accuracy: ${score}%\n\n${label}\n\nKun tilmaama shaakala bot qofa; qabxii qormaata mootummaa miti.`);
+}
+async function answerPoll(pollId: string, userId: number, optionIds: number[], firstName?: string) {
+  const db = database();
+  const pollRef = db.collection('telegramQuizPolls').doc(pollId);
+  const studentRef = db.collection('telegramStudents').doc(String(userId));
+  const boardRef = db.collection('leaderboards').doc(String(userId));
+  await db.runTransaction(async (tx) => {
+    const [pollSnap, studentSnap, boardSnap] = await Promise.all([tx.get(pollRef), tx.get(studentRef), tx.get(boardRef)]);
+    if (!pollSnap.exists) return;
+    const poll = pollSnap.data()!;
+    const correctNow = optionIds.length === 1 && optionIds[0] === Number(poll.correctOptionId);
+    const answers = (poll.answers || {}) as Record<string, boolean>;
+    const key = String(userId);
+    if (answers[key] === correctNow) return;
+    const oldCorrect = answers[key] === true;
+    const delta = (correctNow ? 10 : 0) - (oldCorrect ? 10 : 0);
+    const current = studentSnap.exists ? studentSnap.data()! : {};
+    const attempts = Math.max(0, Number(current.quizAttempts || 0)) + (answers[key] === undefined ? 1 : 0);
+    const correct = Math.max(0, Number(current.quizCorrect || 0)) + (correctNow ? 1 : 0) - (oldCorrect ? 1 : 0);
+    const today = new Date().toISOString().slice(0, 10);
+    const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+    const last = String(current.lastActiveDate || '');
+    const streak = correctNow && last !== today ? (last === yesterday ? Number(current.streak || 0) + 1 : 1) : Number(current.streak || 0);
+    const xp = Math.max(0, Number(current.xp || 0) + delta);
+    tx.set(studentRef, { telegramId: userId, ...(firstName ? { firstName: firstName.slice(0, 60) } : {}), xp, streak, bestStreak: Math.max(Number(current.bestStreak || 0), streak), quizAttempts: attempts, quizCorrect: correct, ...(correctNow ? { lastActiveDate: today } : {}), updatedAt: new Date().toISOString() }, { merge: true });
+    tx.set(boardRef, { telegramId: userId, displayName: firstName || current.firstName || 'Student', points: xp, updatedAt: new Date().toISOString() }, { merge: true });
+    tx.set(pollRef, { answers: { ...answers, [key]: correctNow } }, { merge: true });
+  });
+  const p = await getStudentProfile(userId);
+  await sendText(Number(p.chatId || userId), `📈 Quiz result recorded.\nXP: ${p.xp || 0} · Streak: ${p.streak || 0} days`);
+}
+async function sendAiTutor(chatId: number, prompt: string, telegramId: number) {
+  if (!process.env.GEMINI_API_KEY) { await sendText(chatId, 'AI Tutor yeroo ammaa hin qindaa’in. Admin GEMINI_API_KEY qindeessuu qaba.'); return; }
+  if (prompt.length < 3 || prompt.length > 1500) { await sendText(chatId, 'Gaaffii 3 hanga 1500 characters barreessi. Fakkeenya: /ask Explain photosynthesis.'); return; }
+  const p = await getStudentProfile(telegramId);
+  try {
+    const result = await tutor.interactions.create({ model: 'gemini-helium', input: `Student grade: ${p.grade || 'unknown'}\nSubject: ${p.subject || 'General'}\nQuestion: ${prompt}`, system_instruction: 'You are EthioEduPrep AI Tutor. Answer educational questions accurately and step by step. Use concise Afaan Oromoo unless the student clearly asks in another language. Never invent official Ethiopian exam facts.', generation_config: { thinking_level: 'low' }, store: false });
+    await sendText(chatId, `🤖 AI Tutor\n\n${(result.output_text || 'Amma deebii argachuu hin dandeenye.').slice(0, 3600)}`);
+  } catch (error) { console.error('Telegram AI tutor failed:', error); await sendText(chatId, 'AI Tutor waliin wal qunnamuun hin milkoofne. Booda irra deebi’i.'); }
+}
 async function sendLeaderboard(chatId: number) {
   const snapshot = await database().collection('leaderboards')
     .orderBy('points', 'desc').limit(10).get();
@@ -293,6 +350,11 @@ router.post('/webhook', async (req: Request, res: Response) => {
   const supplied = req.header('x-telegram-bot-api-secret-token') || '';
   if (!equalSecret(expected, supplied)) { res.status(401).json({ error: 'Unauthorized webhook request.' }); return; }
   const update = req.body as Update;
+  if (update.poll_answer) {
+    try { await answerPoll(update.poll_answer.poll_id, update.poll_answer.user.id, update.poll_answer.option_ids, update.poll_answer.user.first_name); }
+    catch (error) { console.error('Telegram poll answer failed:', error); }
+    res.sendStatus(200); return;
+  }
   if (update.callback_query) {
     try { await handleCallback(update.callback_query); }
     catch (error) { console.error('Telegram callback failed:', error); }
@@ -306,6 +368,8 @@ router.post('/webhook', async (req: Request, res: Response) => {
 
   const cmd = rawText.split(/\s+/, 1)[0].split('@')[0].toLowerCase();
   const firstName = (message?.from?.first_name || 'student').slice(0, 60);
+  const telegramId = message?.from?.id || chatId;
+  await saveStudentProfile(telegramId, { chatId }, firstName);
   const username = (process.env.TELEGRAM_BOT_USERNAME || '').replace(/^@/, '');
   const botUrl = username ? `https://t.me/${username}` : null;
   const channel = httpsUrl(process.env.TELEGRAM_CHANNEL_URL);
@@ -332,6 +396,16 @@ router.post('/webhook', async (req: Request, res: Response) => {
       await sendExamTips(chatId);
     } else if (cmd === '/leaderboard') {
       await sendLeaderboard(chatId);
+    } else if (cmd === '/readiness') {
+      await sendReadiness(chatId, telegramId);
+    } else if (cmd === '/ask' || cmd === '/tutor') {
+      await sendAiTutor(chatId, rawText.replace(/^\/\w+\s*/, ''), telegramId);
+    } else if (cmd === '/notify') {
+      await saveStudentProfile(telegramId, { notificationsEnabled: true }, firstName);
+      await sendText(chatId, '🔔 Beeksis guyyaa guyyaa banameera. /mute jechuun cufuu dandeessa.');
+    } else if (cmd === '/mute') {
+      await saveStudentProfile(telegramId, { notificationsEnabled: false }, firstName);
+      await sendText(chatId, '🔕 Beeksisni cufameera. Yeroo barbaadde /notify fayyadami.');
     } else if (cmd === '/answer') {
       const id = rawText.split(/\s+/)[1]?.trim();
       if (!id || !/^[a-zA-Z0-9_-]{1,128}$/.test(id)) {
@@ -365,7 +439,7 @@ router.post('/webhook/register', async (req: Request, res: Response) => {
   if (!appUrl || !secret || !process.env.TELEGRAM_BOT_TOKEN) { res.status(503).json({ error: 'Set APP_URL, TELEGRAM_BOT_TOKEN, and TELEGRAM_WEBHOOK_SECRET first.' }); return; }
   try {
     const webhookUrl = new URL('/api/telegram/webhook', appUrl).toString();
-    await api<boolean>('setWebhook', { url: webhookUrl, secret_token: secret, allowed_updates: ['message', 'callback_query'], drop_pending_updates: false });
+    await api<boolean>('setWebhook', { url: webhookUrl, secret_token: secret, allowed_updates: ['message', 'callback_query', 'poll_answer'], drop_pending_updates: false });
     await api<boolean>('setMyCommands', { commands: [
       { command: 'start', description: 'Jalqabi — menuu barataa' },
       { command: 'menu', description: 'Menuu ijoo bani' },
@@ -378,6 +452,10 @@ router.post('/webhook/register', async (req: Request, res: Response) => {
       { command: 'notes', description: 'Study Notes ilaali' },
       { command: 'challenge', description: 'Weekly Challenge' },
       { command: 'leaderboard', description: 'Top 10 barattootaa' },
+      { command: 'ask', description: 'AI Tutor gaaffii gaafadhu' },
+      { command: 'readiness', description: 'Qophii qormaataa kee ilaali' },
+      { command: 'notify', description: 'Daily reminder banuu' },
+      { command: 'mute', description: 'Daily reminder cufuu' },
       { command: 'tips', description: 'Exam Tips argadhu' },
       { command: 'help', description: 'Gargaarsa fi commands' },
     ] });
