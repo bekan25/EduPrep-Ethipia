@@ -11,6 +11,7 @@ on:
     branches:
       - feat/grade12-exam-coach
       - feat/admin-study-materials
+      - feat/telegram-daily-engagement-moderation
 
 permissions:
   contents: read

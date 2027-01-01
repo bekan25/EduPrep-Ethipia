@@ -1,0 +1,28 @@
+name: Telegram daily engagement scheduler
+
+on:
+  schedule:
+    # 06:00 and 17:00 Addis Ababa time; Sunday 18:00 EAT leaderboard.
+    - cron: "0 3,14,15 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: telegram-daily-engagement
+  cancel-in-progress: false
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout scheduler
+        uses: actions/checkout@v4
+
+      - name: Run scheduled Telegram job
+        env:
+          APP_URL: https://eduprep-ethipia-preview.onrender.com
+          TELEGRAM_JOB_SECRET: ${{ secrets.TELEGRAM_JOB_SECRET }}
+        run: node scripts/telegram-scheduler.mjs
