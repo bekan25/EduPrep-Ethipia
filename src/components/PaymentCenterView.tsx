@@ -29,6 +29,7 @@ async function api(path: string, init: RequestInit = {}) {
 
 export function PaymentCenterView({ profile }: { profile: UserProfile }) {
   const [settings, setSettings] = useState<Settings>(EMPTY_SETTINGS);
+  const [santimpaySandboxEnabled, setSantimpaySandboxEnabled] = useState(false);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [planId, setPlanId] = useState('');
   const [methodId, setMethodId] = useState('');
@@ -51,6 +52,7 @@ export function PaymentCenterView({ profile }: { profile: UserProfile }) {
   const load = async () => {
     const config = await api('/api/payments/config');
     const next = (config.settings || EMPTY_SETTINGS) as Settings;
+    setSantimpaySandboxEnabled(config.santimpaySandboxEnabled === true);
     setSettings(next);
     setEnabled(next.enabled !== false);
     setMonthly(String(next.plans.find(p => p.id === 'monthly')?.amount ?? ''));
@@ -94,6 +96,20 @@ export function PaymentCenterView({ profile }: { profile: UserProfile }) {
       await load();
     } catch (e) { setError(e instanceof Error ? e.message : 'Payment submission failed.'); }
     finally { setBusy(false); }
+  };
+
+  const startSantimPayCheckout = async () => {
+    setBusy(true); setError(''); setNotice('');
+    try {
+      if (!planId) throw new Error('Choose a Premium plan first.');
+      const result = await api('/api/payments/santimpay/checkout', {
+        method: 'POST', body: JSON.stringify({ planId }),
+      });
+      if (typeof result.url !== 'string' || !result.url.startsWith('https://')) {
+        throw new Error('SantimPay did not return a valid secure checkout link.');
+      }
+      window.location.assign(result.url);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Could not start SantimPay sandbox checkout.'); setBusy(false); }
   };
 
   const saveSettings = async () => {
@@ -207,14 +223,21 @@ export function PaymentCenterView({ profile }: { profile: UserProfile }) {
             </div>
           ))}
           {settings.paymentMethods.length === 0 && <p className="rounded-xl bg-amber-500/10 p-3 text-sm text-amber-700">Admin has not configured a payment account yet. Please check again later.</p>}
-          {settings.plans.length > 0 && settings.paymentMethods.length > 0 && settings.enabled && (
+          {settings.plans.length > 0 && (settings.paymentMethods.length > 0 || santimpaySandboxEnabled) && settings.enabled && (
             <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-4">
               <label className="block text-sm font-medium">Choose a plan<select value={planId} onChange={e => setPlanId(e.target.value)} className="neu-input mt-1 w-full rounded-lg p-2"><option value="">Select plan</option>{settings.plans.map(p => <option key={p.id} value={p.id}>{p.name} — {p.amount} ETB</option>)}</select></label>
-              <label className="block text-sm font-medium">Payment method<select value={methodId} onChange={e => setMethodId(e.target.value)} className="neu-input mt-1 w-full rounded-lg p-2"><option value="">Select method</option>{settings.paymentMethods.filter(m => m.enabled).map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>
-              <label className="block text-sm font-medium">Transaction ID<input value={transactionId} onChange={e => setTransactionId(e.target.value)} maxLength={100} className="neu-input mt-1 w-full rounded-lg p-2" placeholder="Enter the transaction reference" /></label>
-              <label className="block text-sm font-medium">Upload receipt (JPG, PNG, WEBP or PDF; max 5 MB)<input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={e => setReceipt(e.target.files?.[0] ?? null)} className="mt-2 block w-full text-sm" /></label>
-              <button type="button" disabled={busy} onClick={() => void submitPayment()} className="btn-neu-primary min-h-11 rounded-xl px-5 text-sm font-semibold disabled:opacity-50">{busy ? 'Submitting…' : 'Submit payment for verification'}</button>
-              <p className="text-xs text-[var(--text-muted)]">Receipt upload does not activate Premium automatically. Admin checks the transaction first.</p>
+              {settings.paymentMethods.filter(m => m.enabled).length > 0 && <>
+                <label className="block text-sm font-medium">Manual payment method<select value={methodId} onChange={e => setMethodId(e.target.value)} className="neu-input mt-1 w-full rounded-lg p-2"><option value="">Select method</option>{settings.paymentMethods.filter(m => m.enabled).map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>
+                <label className="block text-sm font-medium">Transaction ID<input value={transactionId} onChange={e => setTransactionId(e.target.value)} maxLength={100} className="neu-input mt-1 w-full rounded-lg p-2" placeholder="Enter the transaction reference" /></label>
+                <label className="block text-sm font-medium">Upload receipt (JPG, PNG, WEBP or PDF; max 5 MB)<input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={e => setReceipt(e.target.files?.[0] ?? null)} className="mt-2 block w-full text-sm" /></label>
+                <button type="button" disabled={busy} onClick={() => void submitPayment()} className="btn-neu-primary min-h-11 rounded-xl px-5 text-sm font-semibold disabled:opacity-50">{busy ? 'Submitting…' : 'Submit manual payment receipt'}</button>
+                <p className="text-xs text-[var(--text-muted)]">Manual receipt does not activate Premium automatically. Admin checks the transaction first.</p>
+              </>}
+              {santimpaySandboxEnabled && <div className="rounded-xl border border-sky-500/30 bg-sky-500/5 p-4">
+                <div className="font-semibold text-sm">SantimPay TEST checkout</div>
+                <p className="mt-1 text-xs text-[var(--text-muted)]">Sandbox only. No real money will be charged.</p>
+                <button type="button" disabled={busy || !planId} onClick={() => void startSantimPayCheckout()} className="mt-3 min-h-11 rounded-xl bg-sky-600 px-5 text-sm font-semibold text-white disabled:opacity-50">{busy ? 'Connecting…' : 'Continue to SantimPay TEST'}</button>
+              </div>}
             </div>
           )}
           <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
