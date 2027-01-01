@@ -612,5 +612,20 @@ service cloud.firestore {
         && incoming().updatedAt == request.time;
       allow delete: if isValidId(configId) && isAdmin();
     }
+    // Payment data is server-managed. Students can only read their own submissions.
+    match /paymentSettings/{settingsId} {
+      allow get: if isVerified() && settingsId == 'default';
+      allow list: if false;
+      allow write: if isAdmin();
+    }
+    match /paymentSubmissions/{paymentId} {
+      allow get: if isVerified() && (isAdmin() || resource.data.userId == request.auth.uid);
+      allow list: if isVerified() && (isAdmin() || resource.data.userId == request.auth.uid);
+      allow create, update, delete: if false;
+    }
+    match /paymentTransactions/{transactionId} {
+      allow read, write: if false;
+    }
+
   }
 }
