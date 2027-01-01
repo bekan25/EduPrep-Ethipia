@@ -32,6 +32,7 @@ import { GradeSelectorModal } from './components/GradeSelectorModal.tsx';
 import { LandingPage } from './components/LandingPage.tsx';
 import { LanguageSelector } from './components/LanguageSelector.tsx';
 import { OfflineIndicator, PWAInstallBanner, PWAInstallButton } from './components/PWAControls.tsx';
+import { PaymentCenterView } from './components/PaymentCenterView.tsx';
 import {
   Button,
   CardSkeleton,
@@ -1112,6 +1113,7 @@ export default function App() {
                   ))}
 
                 {route === 'settings' && (
+                  <>
                   <SettingsView
                     profile={profile}
                     lang={lang}
@@ -1147,6 +1149,8 @@ export default function App() {
                       }
                     }}
                   />
+                  <PaymentCenterView profile={profile} />
+                  </>
                 )}
               </Suspense>
             </main>

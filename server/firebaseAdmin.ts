@@ -1,5 +1,6 @@
 import { cert, getApp, getApps, initializeApp, type App } from 'firebase-admin/app';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
+import { getStorage } from 'firebase-admin/storage';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -12,6 +13,7 @@ interface ServiceAccount {
 interface FirebaseProjectConfig {
   projectId?: string;
   firestoreDatabaseId?: string;
+  storageBucket?: string;
 }
 
 function readFirebaseConfig(): FirebaseProjectConfig {
@@ -68,4 +70,11 @@ export function getFirebaseAdminApp(): App {
 export function getFirebaseAdminFirestore(): Firestore {
   const databaseId = readFirebaseConfig().firestoreDatabaseId || '(default)';
   return getFirestore(getFirebaseAdminApp(), databaseId);
+}
+
+/** Returns the configured Firebase Storage bucket for private uploads. */
+export function getFirebaseAdminStorageBucket() {
+  const bucketName = readFirebaseConfig().storageBucket;
+  if (!bucketName) throw new Error('Firebase storageBucket is not configured.');
+  return getStorage(getFirebaseAdminApp()).bucket(bucketName);
 }
