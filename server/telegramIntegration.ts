@@ -116,10 +116,10 @@ async function showProfileMenu(chatId: number, id: number, section: string) {
 }
 async function showMainMenu(chatId: number, id: number, name: string) {
   const p = await getStudentProfile(id);
-  await sendText(chatId, `👋 Akkam ${name}! Baga gara EthioEduPrep dhuftan.\\n\\n🎓 Grade: ${p.grade ? `Grade ${p.grade}` : 'Not set'}\\n📚 Subject: ${p.subject || 'Not set'}\\n🧪 Stream: ${p.stream || 'Not set'}\\n🌍 Location: ${p.location || 'Not set'}\\n\\nFilannoo kee qindeessi; quiz fi barnoota siif mijatu argatta.\\n\\nCommands: /profile /grade /subject /stream /location /quiz /notes /challenge /leaderboard /tips`, menuKeyboard());
+  await sendText(chatId, `👋 Akkam ${name}! Baga gara EthioEduPrep dhuftan.\n\n🎓 Grade: ${p.grade ? `Grade ${p.grade}` : 'Not set'}\n📚 Subject: ${p.subject || 'Not set'}\n🧪 Stream: ${p.stream || 'Not set'}\n🌍 Location: ${p.location || 'Not set'}\n\nFilannoo kee qindeessi; quiz fi barnoota siif mijatu argatta.\n\nCommands: /profile /grade /subject /stream /location /quiz /notes /challenge /leaderboard /tips`, menuKeyboard());
 }
 async function sendExamTips(chatId: number) {
-  await sendText(chatId, '💡 Exam Tips\\n\\n1. Gaaffii hunda of eeggannoodhaan dubbisi.\\n2. Yeroo qormaataa qoodadhu.\\n3. Filannoowwan hunda madaali.\\n4. Gaaffilee dogoggorte irra deebi’ii baradhu.\\n5. Hirriba gahaa argadhu.');
+  await sendText(chatId, '💡 Exam Tips\n\n1. Gaaffii hunda of eeggannoodhaan dubbisi.\n2. Yeroo qormaataa qoodadhu.\n3. Filannoowwan hunda madaali.\n4. Gaaffilee dogoggorte irra deebi’ii baradhu.\n5. Hirriba gahaa argadhu.');
 }
 async function handleCallback(q: NonNullable<Update['callback_query']>) {
   const chatId = q.message?.chat.id;
@@ -201,7 +201,7 @@ async function sendDailyQuiz(chatId: number, telegramId?: number) {
     }
     items = items.filter(({ data }) => {
       const q = data as QuestionDoc & { grade?: number };
-      const grade = Number(q.gradeLevel ?? q.grade);
+      const grade = q.gradeLevel == null && q.grade == null ? 12 : Number(q.gradeLevel ?? q.grade);
       const subject = String(q.subjectId || '').toLowerCase();
       const natural = ['math','physics','chemistry','biology'];
       const social = ['history','geography','economics','civics'];
