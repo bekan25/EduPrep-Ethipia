@@ -61,8 +61,8 @@ export function TelegramHub() {
   };
 
   return (
-    <section className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-2">
+    <section className="telegram-hub space-y-5">
+      <div className="telegram-hub__hero flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--text-accent)]">Stay connected</p>
           <h2 className="mt-1 text-xl font-bold text-[var(--text-primary)]">EthioEduPrep on Telegram</h2>
@@ -71,20 +71,20 @@ export function TelegramHub() {
         {loading && <LoaderCircle className="h-4 w-4 animate-spin text-[var(--text-muted)]" aria-label="Loading Telegram links" />}
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {links.map(({ key, title, detail, action, Icon, tint }) => {
           const url = config[key];
           return (
-            <Card key={key} padding="md" className={`border border-[var(--border-subtle)] bg-gradient-to-br ${tint}`}>
+            <Card key={key} padding="md" className={`telegram-hub__card h-full border border-[var(--border-subtle)] bg-gradient-to-br ${tint}`}>
               <div className="flex items-start gap-3">
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[var(--bg-surface)] text-[var(--text-accent)] shadow-sm">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-accent)] shadow-sm">
                   <Icon className="h-5 w-5" aria-hidden="true" />
                 </div>
                 <div className="min-w-0 flex-1">
                   <h3 className="font-semibold text-[var(--text-primary)]">{title}</h3>
                   <p className="mt-1 text-xs leading-5 text-[var(--text-muted)]">{detail}</p>
                   <button type="button" disabled={!url} onClick={() => open(url)}
-                    className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-xl bg-[var(--bg-surface)] px-3 py-2 text-sm font-semibold text-[var(--text-primary)] shadow-sm transition hover:-translate-y-0.5 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-40">
+                    className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm font-semibold text-[var(--text-primary)] shadow-sm transition hover:-translate-y-0.5 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--text-accent)] disabled:cursor-not-allowed disabled:opacity-40">
                     {action}<ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
                 </div>
