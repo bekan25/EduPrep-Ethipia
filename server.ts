@@ -5,7 +5,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { GoogleGenAI } from '@google/genai';
 import { z } from 'zod';
-import telegramRouter from './server/telegram.ts';
+import telegramRouter from './server/telegramIntegration.ts';
 import {
   verifyFirebaseToken,
   type AuthenticatedRequest,
