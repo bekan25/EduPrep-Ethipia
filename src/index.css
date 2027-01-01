@@ -514,3 +514,73 @@ html.data-saver .glass-panel-hover:hover {
     animation: fadeUpIn 260ms var(--ease-standard) both;
   }
 }
+
+
+/* Premium dashboard foundation: restrained gradients, clear surfaces, low-cost effects. */
+.dashboard-shell {
+  --dashboard-accent: #0d9488;
+}
+
+.dashboard-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: 156px;
+  padding: clamp(1.15rem, 3vw, 1.8rem);
+  border: 1px solid var(--border-subtle);
+  border-radius: calc(var(--radius-lg) + 4px);
+  background:
+    radial-gradient(ellipse at 88% 12%, rgba(6, 182, 212, 0.12), transparent 42%),
+    linear-gradient(125deg, var(--bg-surface) 0%, var(--bg-elevated) 58%, var(--bg-surface-muted) 100%);
+  box-shadow: var(--shadow-sm);
+}
+
+.dashboard-hero::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: auto -2.5rem -4rem auto;
+  width: 11rem;
+  height: 11rem;
+  border: 1px solid rgba(13, 148, 136, 0.13);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.4rem rgba(13, 148, 136, 0.035), 0 0 0 2.8rem rgba(13, 148, 136, 0.025);
+  pointer-events: none;
+}
+
+.dashboard-shell .rounded-\[var\(--radius-lg\)\].border {
+  transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+
+.dashboard-shell .rounded-\[var\(--radius-lg\)\].border:hover {
+  border-color: color-mix(in srgb, var(--text-accent) 28%, var(--border-subtle));
+  box-shadow: var(--shadow-md);
+}
+
+.dark .dashboard-hero {
+  background:
+    radial-gradient(ellipse at 88% 12%, rgba(85, 220, 255, 0.15), transparent 42%),
+    linear-gradient(125deg, rgba(16, 30, 73, 0.98), rgba(20, 38, 83, 0.96) 58%, rgba(23, 40, 88, 0.98));
+  border-color: rgba(117, 157, 255, 0.24);
+}
+
+@media (max-width: 640px) {
+  .dashboard-hero {
+    min-height: 0;
+    padding: 1rem;
+    border-radius: 1.1rem;
+  }
+  .dashboard-hero::after {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce), (max-width: 640px) {
+  .dashboard-shell .rounded-\[var\(--radius-lg\)\].border {
+    transition: none;
+  }
+}
+
+html.data-saver .dashboard-hero::after {
+  display: none;
+}
