@@ -12,6 +12,7 @@ A question is eligible only when all of these conditions are true:
 - `publicationStatus` is `published`.
 - It belongs to a subject allowed for the student's saved stream.
 - It has an English prompt, correct answer, explanation, and approved English language.
+- If a student selects Afaan Oromoo or Amharic, the question must also have an approved translation and non-empty prompt and explanation in that selected language; untranslated questions are excluded rather than shown as blank content.
 - A trilingual drill additionally requires approved English, Afaan Oromoo, and Amharic.
 
 The backend reads the student's `users/{uid}` profile and requires Grade 12 plus a valid `natural` or `social` stream. It never trusts a stream or grade supplied by the browser.
