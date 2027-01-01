@@ -4,7 +4,7 @@ import { Router, type Request, type Response } from 'express';
 import { cert, getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { projectId as clientFirebaseProjectId } from './authMiddleware.ts';
-import { handleTelegramUpdate, publishDailyTelegramQuiz } from './telegramCommunity.ts';
+import { handleTelegramUpdate, publishDailyTelegramQuiz, publishWeeklyTelegramLeaderboard, sendDailyTelegramReminder } from './telegramCommunity.ts';
 
 type Button = { text: string; url: string } | { text: string; web_app: { url: string } };
 type Update = { message?: { text?: string; chat: { id: number }; from?: { first_name?: string } } };
@@ -162,6 +162,30 @@ router.post('/jobs/daily-quiz', async (req: Request, res: Response) => {
     console.error('Telegram daily quiz job failed:', error);
     res.status(503).json({ error: 'Daily quiz could not be published.' });
   }
+});
+
+
+async function runAuthorizedJob(req: Request, res: Response, job: () => Promise<boolean>, label: string): Promise<void> {
+  const expected = process.env.TELEGRAM_JOB_SECRET || '';
+  if (!equalSecret(expected, req.header('x-telegram-job-secret') || '')) {
+    res.status(401).json({ error: 'Unauthorized scheduled job.' });
+    return;
+  }
+  try {
+    const ran = await job();
+    res.json({ job: label, ran });
+  } catch (error) {
+    console.error('Telegram ' + label + ' job failed:', error);
+    res.status(503).json({ error: 'Scheduled Telegram notification failed.' });
+  }
+}
+
+router.post('/jobs/daily-reminder', async (req: Request, res: Response) => {
+  await runAuthorizedJob(req, res, sendDailyTelegramReminder, 'daily-reminder');
+});
+
+router.post('/jobs/weekly-leaderboard', async (req: Request, res: Response) => {
+  await runAuthorizedJob(req, res, publishWeeklyTelegramLeaderboard, 'weekly-leaderboard');
 });
 
 router.post('/webhook/register', async (req: Request, res: Response) => {
