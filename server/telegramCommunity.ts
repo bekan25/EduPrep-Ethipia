@@ -92,26 +92,36 @@ function correctOptionIndex(question: QuestionItem, options: string[]): number {
   return options.findIndex((option) => option.trim().toLocaleLowerCase() === suffix);
 }
 
+function getQuizContent(question: QuestionItem): { prompt: string; options: string[] } | null {
+  const omOptions = question.optionsOm;
+  if (question.promptOm && Array.isArray(omOptions) && omOptions.length >= 2 && omOptions.length <= 10) {
+    return { prompt: question.promptOm, options: omOptions };
+  }
+  const enOptions = question.optionsEn;
+  if (question.promptEn && Array.isArray(enOptions) && enOptions.length >= 2 && enOptions.length <= 10) {
+    return { prompt: question.promptEn, options: enOptions };
+  }
+  return null;
+}
+
 async function publishQuiz(chatId: number): Promise<boolean> {
   const grades: GradeLevel[] = [9, 10, 11, 12];
   const banks = await Promise.all(grades.map((grade) => loadPublishedQuestionBank(grade)));
-  const pool = banks.flat().filter((item) => {
-    const options = item.optionsOm?.length ? item.optionsOm : item.optionsEn;
-    return Boolean(item.promptOm || item.promptEn) && Array.isArray(options) && options.length >= 2 && options.length <= 10;
-  });
+  const pool = banks.flat().filter((item) => getQuizContent(item) !== null);
   if (pool.length === 0) {
     await sendMessage(chatId, 'Gaaffii mirkanaaʼe fi maxxanfame yeroo ammaa hin argamne. Booda irra deebiʼaa.');
     return false;
   }
 
   const question = pool[crypto.randomInt(0, pool.length)];
-  const options = question.optionsOm?.length ? question.optionsOm : (question.optionsEn || []);
+  const quizContent = getQuizContent(question);
+  if (!quizContent) return false;
+  const { prompt, options } = quizContent;
   const answerIndex = correctOptionIndex(question, options);
   if (answerIndex < 0) {
     await sendMessage(chatId, 'Gaaffii kanaaf deebiin sirrii sirnaan hin qindaaʼin; gaaffii biraa qopheessaa.');
     return false;
   }
-  const prompt = question.promptOm || question.promptEn;
   const poll = await telegramApi<{ id: string }>('sendPoll', {
     chat_id: chatId,
     question: `🎓 Daily Quiz | Grade ${question.gradeLevel || 12}\n${prompt}`.slice(0, 300),
@@ -240,6 +250,8 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
   } else if (command === '/rules') {
     await sendMessage(message.chat.id,
       '📚 Seera group: wal kabajaa; spam/link hayyama malee hin maxxansinaa; arrabsoo fi doorsisa irraa fagaadhaa; odeeffannoo qormaataa hin mirkanoofne hin tamsaasinaa; gaaffii barnootaa irratti xiyyeeffadhaa.');
+  } else if (command === '/myid' && message.from) {
+    await sendMessage(message.chat.id, `Telegram ID kee: ${message.from.id}`, message.message_id);
   } else if (command === '/quiz') {
     if (message.chat.type === 'private' || isConfiguredGroup(message.chat.id)) await publishQuiz(message.chat.id);
   } else if (command === '/leaderboard' || command === '/weekly') {
