@@ -73,6 +73,67 @@ async function requireQuestionAdmin(req: AuthenticatedRequest, res: Response) {
 }
 
 export function registerAdminQuestionBankRoutes(app: Express) {
+  app.get('/api/admin/question-bank/grade10-drafts', verifyFirebaseToken, async (req: AuthenticatedRequest, res: Response) => {
+    if (!(await requireQuestionAdmin(req, res))) return;
+    try {
+      const snapshot = await getQuestionDb().collection('questions').get();
+      const questions = snapshot.docs
+        .map((doc) => ({ ...doc.data(), id: doc.id }))
+        .filter((q) => q.gradeLevel === 10 && q.aiGenerated === true && q.publicationStatus === 'draft')
+        .sort((a, b) => String(a.subjectId).localeCompare(String(b.subjectId)));
+      res.json({ questions, count: questions.length });
+    } catch (error) {
+      console.error('Grade 10 draft list failed:', error);
+      res.status(503).json({ error: 'Draft questions could not be loaded.' });
+    }
+  });
+
+  app.post('/api/admin/question-bank/grade10-drafts/:id/publish', verifyFirebaseToken, async (req: AuthenticatedRequest, res: Response) => {
+    if (!(await requireQuestionAdmin(req, res))) return;
+    const id = String(req.params.id || '');
+    const reviewNote = typeof req.body?.reviewNote === 'string' ? req.body.reviewNote.trim() : '';
+    if (!/^[a-zA-Z0-9_-]{3,120}$/.test(id) || reviewNote.length < 10 || reviewNote.length > 500) {
+      res.status(400).json({ error: 'A valid question ID and a review note of 10–500 characters are required.' });
+      return;
+    }
+    try {
+      const db = getQuestionDb();
+      const ref = db.collection('questions').doc(id);
+      const snap = await ref.get();
+      if (!snap.exists) {
+        res.status(404).json({ error: 'Question not found.' });
+        return;
+      }
+      const current = snap.data()!;
+      if (current.gradeLevel !== 10 || current.aiGenerated !== true || current.publicationStatus !== 'draft' || current.verificationStatus !== 'pending') {
+        res.status(409).json({ error: 'Only pending Grade 10 AI drafts can be reviewed and published.' });
+        return;
+      }
+      await ref.update({
+        reviewStatus: 'verified',
+        verificationStatus: 'verified',
+        publicationStatus: 'published',
+        reviewNote,
+        reviewedBy: req.auth!.uid,
+        reviewedAt: new Date(),
+        updatedAt: new Date(),
+      });
+      await db.collection('auditLogs').add({
+        actorUid: req.auth!.uid,
+        actorRole: 'admin',
+        action: 'REVIEW_AND_PUBLISH_GRADE10_AI_QUESTION',
+        targetType: 'question',
+        targetId: id,
+        summary: `Reviewed and published Grade 10 AI practice question. Note: ${reviewNote}`,
+        createdAt: new Date(),
+      });
+      res.json({ published: true, id, verificationStatus: 'verified', publicationStatus: 'published' });
+    } catch (error) {
+      console.error('Grade 10 question review/publish failed:', error);
+      res.status(503).json({ error: 'Question could not be published.' });
+    }
+  });
+
   app.post('/api/admin/question-bank/import-drafts', verifyFirebaseToken, async (req: AuthenticatedRequest, res: Response) => {
     if (!(await requireQuestionAdmin(req, res))) return;
     const parsed = importSchema.safeParse(req.body);
