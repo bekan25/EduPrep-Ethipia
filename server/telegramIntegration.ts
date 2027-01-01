@@ -229,7 +229,7 @@ async function handleCallback(q: NonNullable<Update['callback_query']>) {
   else if (data === 'action:leaderboard') await sendLeaderboard(chatId);
   else if (data === 'action:tips') await sendExamTips(chatId);
   else if (data === 'action:readiness') await sendReadiness(chatId, id);\n  else if (data === 'action:dashboard') await sendStudentDashboard(chatId, id);
-  else if (data === 'action:tutor') await sendText(chatId, '🤖 AI Tutor fayyadamuuf /ask gaaffii kee barreessi. Fakkeenya: /ask Explain Newton’s second law.');
+  else if (data === 'action:tutor') await sendText(chatId, '🤖 AI Tutor\n\nGaaffii barnootaa kee barreessi:\n/ask Explain Newton’s second law\n/teach Photosynthesis\n/lesson Quadratic equations\n\nAfaan Oromoo fi English ni deeggara.');
   else if (data === 'action:notifications') await sendText(chatId, '🔔 Beeksisa guyyaa guyyaa: /notify jechuun banuu, /mute jechuun cufuu.');
 }
 
@@ -534,6 +534,8 @@ router.post('/webhook', async (req: Request, res: Response) => {
       await sendExamTips(chatId);
     } else if (cmd === '/leaderboard') {
       await sendLeaderboard(chatId);
+    } else if (cmd === '/dashboard' || cmd === '/progress') {
+      await sendStudentDashboard(chatId, telegramId);
     } else if (cmd === '/readiness') {
       await sendReadiness(chatId, telegramId);
     } else if (cmd === '/ask' || cmd === '/tutor' || cmd === '/teach' || cmd === '/lesson') {
