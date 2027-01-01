@@ -375,7 +375,7 @@ async function sendDailyStudyPlan(chatId: number, telegramId: number) {
     'Choose a regular study time and keep your daily routine.',
     'This is a suggested practice plan, not an official exam timetable.'
   ];
-  await sendText(chatId, lines.join('\\n'), { inline_keyboard: [
+  await sendText(chatId, lines.join('\n'), { inline_keyboard: [
     [{ text: '🚀 Start Daily Quiz', callback_data: 'action:quiz' }],
     [{ text: '📊 My Dashboard', callback_data: 'action:dashboard' }],
     [{ text: '⬅️ Student Hub', callback_data: 'menu:home' }]
