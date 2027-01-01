@@ -96,7 +96,8 @@ function menuKeyboard() {
     [{ text: '🎓 Choose Grade', callback_data: 'menu:grade' }, { text: '🧪 Choose Stream', callback_data: 'menu:stream' }],
     [{ text: '📚 Choose Subject', callback_data: 'menu:subject' }, { text: '🌍 Location', callback_data: 'menu:location' }],
     [{ text: '🤖 AI Tutor', callback_data: 'action:tutor' }, { text: '📖 Study Materials', callback_data: 'action:notes' }],
-    [{ text: '📈 My Dashboard', callback_data: 'action:dashboard' }, { text: '🏆 Leaderboard', callback_data: 'action:leaderboard' }],\n    [{ text: '📊 Exam Readiness', callback_data: 'action:readiness' }],
+    [{ text: '📈 My Dashboard', callback_data: 'action:dashboard' }, { text: '🏆 Leaderboard', callback_data: 'action:leaderboard' }],
+    [{ text: '📊 Exam Readiness', callback_data: 'action:readiness' }],
     [{ text: '🎯 Weekly Challenge', callback_data: 'action:challenge' }, { text: '💡 Exam Tips', callback_data: 'action:tips' }],
     [{ text: '🔔 Notification Settings', callback_data: 'action:notifications' }],
   ] };
