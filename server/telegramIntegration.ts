@@ -68,7 +68,7 @@ async function sendText(chatId: number, text: string, replyMarkup?: Record<strin
 
 type StudentProfile = { grade?: number; subject?: string; stream?: 'natural' | 'social' | 'both'; location?: 'ethiopia' | 'abroad' };
 const SUBJECTS = [
-  { id: 'math', label: 'Mathematics', stream: 'natural' }, { id: 'physics', label: 'Physics', stream: 'natural' },
+  { id: 'math', label: 'Mathematics', stream: 'both' }, { id: 'physics', label: 'Physics', stream: 'natural' },
   { id: 'chemistry', label: 'Chemistry', stream: 'natural' }, { id: 'biology', label: 'Biology', stream: 'natural' },
   { id: 'english', label: 'English', stream: 'both' }, { id: 'aptitude', label: 'Aptitude', stream: 'both' },
   { id: 'history', label: 'History', stream: 'social' }, { id: 'geography', label: 'Geography', stream: 'social' },
@@ -201,12 +201,12 @@ async function sendDailyQuiz(chatId: number, telegramId?: number) {
     }
     items = items.filter(({ data }) => {
       const q = data as QuestionDoc & { grade?: number };
-      const grade = q.gradeLevel == null && q.grade == null ? 12 : Number(q.gradeLevel ?? q.grade);
+      const grade = q.gradeLevel == null && q.grade == null ? undefined : Number(q.gradeLevel ?? q.grade);
       const subject = String(q.subjectId || '').toLowerCase();
       const natural = ['math','physics','chemistry','biology'];
       const social = ['history','geography','economics','civics'];
       const streamOk = p.stream === 'both' || (p.stream === 'natural' && (natural.includes(subject) || ['english','aptitude'].includes(subject))) || (p.stream === 'social' && (social.includes(subject) || ['english','aptitude'].includes(subject)));
-      return grade === p.grade && subject === p.subject && streamOk;
+      return (grade == null || grade === p.grade) && subject === p.subject && streamOk;
     });
   }
   if (!items.length) {
