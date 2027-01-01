@@ -2,7 +2,8 @@ import crypto from 'node:crypto';
 import { Buffer } from 'node:buffer';
 import { Router, type Request, type Response } from 'express';
 import { getApp, getApps } from 'firebase-admin/app';
-import { getFirestore } from 'firebase-admin/firestore';
+import { getAuth } from 'firebase-admin/auth';
+import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 
 type Button = { text: string; url: string } | { text: string; web_app: { url: string } };
 type Language = 'om' | 'am' | 'en';
@@ -257,6 +258,131 @@ router.post('/mini-app/verify', (req: Request, res: Response) => {
   const user = verifyInitData(typeof req.body?.initData === 'string' ? req.body.initData : '', token);
   if (!user) { res.status(401).json({ error: 'Telegram Mini App data is invalid or expired.' }); return; }
   res.json({ verified: true, user });
+});
+
+
+// Account linking: Firebase UID remains the canonical student identity.
+// Both Firebase ID token and fresh, server-verified Telegram initData are required.
+async function authenticatedFirebaseUid(req: Request): Promise<string | null> {
+  const header = req.header('authorization') || '';
+  if (!header.startsWith('Bearer ')) return null;
+  const token = header.slice(7).trim();
+  if (!token || token.length > 8192) return null;
+  try {
+    const decoded = await getAuth(getApp()).verifyIdToken(token);
+    return decoded.uid || null;
+  } catch {
+    return null;
+  }
+}
+
+function freshTelegramIdentity(initData: unknown): { id: string; firstName: string; username?: string } | null {
+  const botToken = process.env.TELEGRAM_BOT_TOKEN;
+  if (!botToken || typeof initData !== 'string') return null;
+  const verified = verifyInitData(initData, botToken);
+  if (!verified || typeof verified.id !== 'number' || !Number.isSafeInteger(verified.id)) return null;
+  const age = Math.floor(Date.now() / 1000) - Number(verified.auth_date);
+  if (!Number.isFinite(age) || age < -30 || age > 300) return null;
+  return {
+    id: String(verified.id),
+    firstName: typeof verified.first_name === 'string' ? verified.first_name.slice(0, 80) : 'Student',
+    ...(typeof verified.username === 'string' ? { username: verified.username.slice(0, 64) } : {}),
+  };
+}
+
+router.get('/account/link-status', async (req: Request, res: Response) => {
+  const uid = await authenticatedFirebaseUid(req);
+  if (!uid) { res.status(401).json({ error: 'Valid Firebase sign-in is required.' }); return; }
+  try {
+    const link = await database().collection('firebaseTelegramLinks').doc(uid).get();
+    res.setHeader('Cache-Control', 'no-store');
+    if (!link.exists) { res.json({ linked: false }); return; }
+    const data = link.data() || {};
+    res.json({
+      linked: true,
+      telegram: {
+        id: data.telegramId,
+        firstName: data.firstName || 'Telegram student',
+        ...(typeof data.username === 'string' && data.username ? { username: data.username } : {}),
+      },
+      linkedAt: data.linkedAt?.toDate?.()?.toISOString?.() || null,
+    });
+  } catch (error) {
+    console.error('Telegram link status lookup failed:', error);
+    res.status(503).json({ error: 'Account link status is temporarily unavailable.' });
+  }
+});
+
+router.post('/account/link', async (req: Request, res: Response) => {
+  const uid = await authenticatedFirebaseUid(req);
+  if (!uid) { res.status(401).json({ error: 'Valid Firebase sign-in is required.' }); return; }
+  const telegram = freshTelegramIdentity(req.body?.initData);
+  if (!telegram) { res.status(401).json({ error: 'Open the Mini App again and retry; Telegram verification must be recent.' }); return; }
+  try {
+    const store = database();
+    const telegramRef = store.collection('telegramAccountLinks').doc(telegram.id);
+    const firebaseRef = store.collection('firebaseTelegramLinks').doc(uid);
+    const outcome = await store.runTransaction(async (transaction) => {
+      const [telegramLink, firebaseLink] = await Promise.all([
+        transaction.get(telegramRef),
+        transaction.get(firebaseRef),
+      ]);
+      if (telegramLink.exists && telegramLink.data()?.firebaseUid !== uid) return 'telegram_in_use';
+      if (firebaseLink.exists && firebaseLink.data()?.telegramId !== telegram.id) return 'firebase_already_linked';
+      transaction.set(telegramRef, {
+        firebaseUid: uid,
+        telegramId: telegram.id,
+        firstName: telegram.firstName,
+        ...(telegram.username ? { username: telegram.username } : {}),
+        linkedAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      transaction.set(firebaseRef, {
+        telegramId: telegram.id,
+        firstName: telegram.firstName,
+        ...(telegram.username ? { username: telegram.username } : {}),
+        linkedAt: firebaseLink.exists ? (firebaseLink.data()?.linkedAt || FieldValue.serverTimestamp()) : FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      return 'linked';
+    });
+    if (outcome === 'telegram_in_use') { res.status(409).json({ error: 'This Telegram account is already linked to another student account.' }); return; }
+    if (outcome === 'firebase_already_linked') { res.status(409).json({ error: 'This student account is already linked to a different Telegram account. Unlink it first.' }); return; }
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ linked: true, telegram: { id: telegram.id, firstName: telegram.firstName, ...(telegram.username ? { username: telegram.username } : {}) } });
+  } catch (error) {
+    console.error('Telegram account linking failed:', error);
+    res.status(503).json({ error: 'Account linking is temporarily unavailable. Please retry.' });
+  }
+});
+
+router.post('/account/unlink', async (req: Request, res: Response) => {
+  const uid = await authenticatedFirebaseUid(req);
+  if (!uid) { res.status(401).json({ error: 'Valid Firebase sign-in is required.' }); return; }
+  const telegram = freshTelegramIdentity(req.body?.initData);
+  if (!telegram) { res.status(401).json({ error: 'Fresh Telegram verification is required to unlink this account.' }); return; }
+  try {
+    const store = database();
+    const telegramRef = store.collection('telegramAccountLinks').doc(telegram.id);
+    const firebaseRef = store.collection('firebaseTelegramLinks').doc(uid);
+    const outcome = await store.runTransaction(async (transaction) => {
+      const [telegramLink, firebaseLink] = await Promise.all([
+        transaction.get(telegramRef),
+        transaction.get(firebaseRef),
+      ]);
+      if (!firebaseLink.exists || firebaseLink.data()?.telegramId !== telegram.id) return 'not_linked';
+      if (!telegramLink.exists || telegramLink.data()?.firebaseUid !== uid) return 'mismatch';
+      transaction.delete(telegramRef);
+      transaction.delete(firebaseRef);
+      return 'unlinked';
+    });
+    if (outcome !== 'unlinked') { res.status(409).json({ error: 'The verified Telegram account does not match this student account link.' }); return; }
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ linked: false });
+  } catch (error) {
+    console.error('Telegram account unlinking failed:', error);
+    res.status(503).json({ error: 'Account unlinking is temporarily unavailable. Please retry.' });
+  }
 });
 
 router.post('/webhook', async (req: Request, res: Response) => {

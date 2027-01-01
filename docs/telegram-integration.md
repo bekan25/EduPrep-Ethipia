@@ -67,3 +67,8 @@ The endpoint calls Telegram's `setWebhook` API and configures the secret-token h
 Included: bot commands and replies, persistent per-user language selection (Afaan Oromoo, Amharic, English), translated command messages, optional Amharic quiz fields, webhook registration endpoint, secret-header validation, public Telegram links, Mini App SDK initialization, and server-side validation of signed/expiring Telegram `initData`.
 
 Not included yet: automatic Telegram-to-Firebase account linking, admin broadcast composer, scheduled channel posts, moderation tools, or automatic group membership sync. These require explicit account-linking consent and additional admin workflows.
+
+
+## Firebase account linking
+
+For the Phase 3 one-account flow, see [Telegram account linking](./telegram-account-linking.md). The authenticated Firebase UID is the canonical student identity; link and unlink operations require a fresh, server-verified Telegram Mini App session. The API does not merge legacy Telegram-only Firebase users.
